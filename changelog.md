@@ -1,6 +1,13 @@
 # Changelog
 
-## [2.3.6] - Unreleased
+## [2.4.0] - 2026-12-02
+
+- **Breaking:** `I24::read_i24s_le_slice` and `I24::read_i24s_le_slice_unchecked` return
+  `&[I24Bytes]`. They returned `&[I24]`, which takes 4 bytes a value, so values were wrong and
+  reads went past the end of the input. Read each value with `I24Bytes::to_i24_le`.
+- The crate builds on big-endian targets.
+
+## [2.3.6] - 2026-11-25
 
 - The `pyo3` feature no longer enables pyo3's `experimental-inspect`. It embedded
   introspection data and exported symbols in every Python extension built on this

@@ -836,10 +836,10 @@ impl I24 {
         Some(result)
     }
 
-    /// Converts a byte slice in little-endian order to a slice of I24 values.
+    /// Views a byte slice in little-endian order as a slice of 3-byte samples.
     ///
-    /// This method interprets the input byte slice as a sequence of 24-bit integers
-    /// stored in little-endian format. Each `I24` value requires exactly 3 bytes.
+    /// Nothing is copied. An `I24` takes 4 bytes in memory, so the view is of
+    /// [`I24Bytes`]; use [`I24Bytes::to_i24_le`] to read each value.
     ///
     /// # Arguments
     ///
@@ -848,16 +848,18 @@ impl I24 {
     ///
     /// # Returns
     ///
-    /// `Some(&[I24])` containing a slice view of the parsed values, or `None` if the input slice
-    /// length is not a multiple of 3.
+    /// `Some(&[I24Bytes])`, or `None` if the input slice length is not a multiple of 3.
     #[cfg(feature = "alloc")]
-    pub const fn read_i24s_le_slice(bytes: &[u8]) -> Option<&[Self]> {
+    pub const fn read_i24s_le_slice(bytes: &[u8]) -> Option<&[I24Bytes]> {
         if !bytes.len().is_multiple_of(3) {
             return None;
         }
 
-        let result =
-            unsafe { core::slice::from_raw_parts(bytes.as_ptr() as *const Self, bytes.len() / 3) };
+        // Safety: `I24Bytes` is transparent over `[u8; 3]`, has an alignment of 1 and is valid for
+        // any bytes, and `bytes` holds exactly `len / 3` of them.
+        let result = unsafe {
+            core::slice::from_raw_parts(bytes.as_ptr().cast::<I24Bytes>(), bytes.len() / 3)
+        };
 
         Some(result)
     }
@@ -914,14 +916,16 @@ impl I24 {
     }
 
     #[cfg(feature = "alloc")]
-    /// Reads multiple `I24` values from a byte slice in little-endian format without length validation.
+    /// Views a byte slice in little-endian order as a slice of 3-byte samples without length validation.
     ///
     /// # Safety
     ///
     /// The caller must ensure that `bytes.len()` is a multiple of 3.
-    pub unsafe fn read_i24s_le_slice_unchecked(bytes: &[u8]) -> &[Self] {
+    pub unsafe fn read_i24s_le_slice_unchecked(bytes: &[u8]) -> &[I24Bytes] {
         debug_assert!(bytes.len().is_multiple_of(3));
-        unsafe { core::slice::from_raw_parts(bytes.as_ptr() as *const Self, bytes.len() / 3) }
+        // Safety: `I24Bytes` is transparent over `[u8; 3]`, has an alignment of 1 and is valid for
+        // any bytes, and `len / 3` of them fit in `bytes`.
+        unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast::<I24Bytes>(), bytes.len() / 3) }
     }
 
     /// Reads multiple `I24` values from a byte slice in big-endian format without length validation.
@@ -2537,6 +2541,21 @@ mod i24_tests {
         );
         assert_eq!(I24::from_le_bytes([0x01, 0x02, 0x03]), le);
         assert_eq!(I24::from_be_bytes([0x01, 0x02, 0x03]), be);
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn test_le_slice_views_three_byte_samples() {
+        let values = [i24!(1), i24!(-2), I24::MAX, I24::MIN];
+        let bytes = I24::write_i24s_le(&values);
+        let view = I24::read_i24s_le_slice(&bytes).expect("length is a multiple of 3");
+        assert_eq!(core::mem::size_of_val(view), bytes.len());
+        assert!(view.iter().map(|b| b.to_i24_le()).eq(values));
+        // Safety: the length is a multiple of 3
+        let unchecked = unsafe { I24::read_i24s_le_slice_unchecked(&bytes) };
+        assert_eq!(unchecked, view);
+        assert!(I24::read_i24s_le_slice(&bytes[1..]).is_none());
+        assert!(I24::read_i24s_le_slice(&bytes[3..]).is_some());
     }
 
     #[test]

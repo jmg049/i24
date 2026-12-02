@@ -168,7 +168,7 @@ impl I24Repr {
 
         #[cfg(target_endian = "big")]
         {
-            Self::from_ne_bytes(self.to_le_repr().data)
+            Self::from_ne_bytes(self.to_le_data())
         }
     }
 
@@ -184,7 +184,7 @@ impl I24Repr {
 
     #[inline]
     pub const fn to_le_bytes(self) -> [u8; 3] {
-        self.to_le_repr().data
+        self.to_le_data()
     }
 
     #[inline]
@@ -209,10 +209,10 @@ impl I24Repr {
     }
 
     #[inline]
-    const fn to_le_repr(self) -> Self {
+    const fn to_le_data(self) -> [u8; 3] {
         #[cfg(target_endian = "little")]
         {
-            self
+            self.data
         }
 
         #[cfg(target_endian = "big")]
@@ -225,7 +225,7 @@ impl I24Repr {
             // so after swapping the bytes it turns into
             // [data1, data2, data3, zero]
             // which is the proper layout for `LittleEndianI24Repr`
-            unsafe { std::mem::transmute::<u32, LittleEndianI24Repr>(val) }.data
+            unsafe { core::mem::transmute::<u32, LittleEndianI24Repr>(val) }.data
         }
     }
 
@@ -600,7 +600,7 @@ impl U24Repr {
 
         #[cfg(target_endian = "big")]
         {
-            Self::from_ne_bytes(self.to_le_repr().data)
+            Self::from_ne_bytes(self.to_le_data())
         }
     }
 
@@ -616,7 +616,7 @@ impl U24Repr {
 
     #[inline]
     pub const fn to_le_bytes(self) -> [u8; 3] {
-        self.to_le_repr().data
+        self.to_le_data()
     }
 
     #[inline]
@@ -636,10 +636,10 @@ impl U24Repr {
     }
 
     #[inline]
-    const fn to_le_repr(self) -> Self {
+    const fn to_le_data(self) -> [u8; 3] {
         #[cfg(target_endian = "little")]
         {
-            self
+            self.data
         }
 
         #[cfg(target_endian = "big")]
@@ -647,7 +647,7 @@ impl U24Repr {
             let val = self.to_bits().swap_bytes();
 
             // Safety: byte swapping creates proper little-endian layout
-            unsafe { core::mem::transmute::<u32, LittleEndianU24Repr>(val) }
+            unsafe { core::mem::transmute::<u32, LittleEndianU24Repr>(val) }.data
         }
     }
 
