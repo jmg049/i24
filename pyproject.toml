@@ -36,7 +36,7 @@ homepage = "https://github.com/jmg049/i24"
 repository = "https://github.com/jmg049/i24"
 documentation = "https://jmg049.github.io/i24/"
 changelog = "https://github.com/jmg049/i24/blob/main/CHANGELOG.md"
-pypi = "https://pypi.org/project/i24/"
+pypi = "https://pypi.org/project/i24_type/"
 issues = "https://github.com/jmg049/i24/issues"
 
 [tool.maturin]

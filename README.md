@@ -8,14 +8,14 @@
 
 </div>
 
-The ``i24`` crate provides specialized integer types for Rust: **i24** (24-bit signed) and **u24** (24-bit unsigned). These types fill precision gaps in Rust's integer types and are particularly useful in audio processing, embedded systems, network protocols, and other scenarios where specific bit-width precision is required.
+The ``i24`` crate provides specialized integer types for Rust: **`I24`** (24-bit signed) and **`U24`** (24-bit unsigned). These types fill precision gaps in Rust's integer types and are particularly useful in audio processing, embedded systems, network protocols, and other scenarios where specific bit-width precision is required.
 
 ## Features
 
 ### Integer Types
 
-- **i24**: 24-bit signed integer (range: -8,388,608 to 8,388,607)
-- **u24**: 24-bit unsigned integer (range: 0 to 16,777,215)
+- **I24**: 24-bit signed integer (range: -8,388,608 to 8,388,607)
+- **U24**: 24-bit unsigned integer (range: 0 to 16,777,215)
 
 ### Core Functionality
 
@@ -50,11 +50,11 @@ to get the latest version.
 ### Basic Usage
 
 ````rust
-use i24::{i24, u24};
+use i24::{I24, U24, i24, u24};
 
 // Using macros for compile-time checked construction
-let signed_24 = i24!(1000);
-let unsigned_24 = u24!(2000);
+let signed_24: I24 = i24!(1000);
+let unsigned_24: U24 = u24!(2000);
 
 // Arithmetic operations
 let sum_24 = signed_24 + i24!(500);
@@ -72,19 +72,19 @@ The ``i24!()`` and ``u24!()`` macros allow you to create values at compile time,
 For working with binary data, all types support reading/writing from byte arrays:
 
 ````rust
-use i24::{i24, u24};
+use i24::I24;
 
 // Reading from bytes (little-endian, big-endian, native)
 let bytes_le = [0x00, 0x01, 0x02]; // 3-byte representation
-let value = i24::from_le_bytes(bytes_le);
+let value = I24::from_le_bytes(bytes_le);
 
 // Writing to bytes
 let bytes: [u8; 3] = value.to_be_bytes();
 
 // Bulk operations for slices
 let raw_data: &[u8] = &[0x00, 0x01, 0x02, 0x00, 0x01, 0xFF];
-let values: Vec<i24> = i24::read_i24s_be(raw_data).expect("valid buffer");
-let encoded: Vec<u8> = i24::write_i24s_be(&values);
+let values: Vec<I24> = I24::read_i24s_be(raw_data).expect("valid buffer");
+let encoded: Vec<u8> = I24::write_i24s_be(&values);
 ````
 
 ### Packed Structs
@@ -92,16 +92,16 @@ let encoded: Vec<u8> = i24::write_i24s_be(&values);
 For binary protocols and serialization, use the ``PackedStruct`` trait:
 
 ````rust
-use i24::{i24, packed::PackedStruct};
+use i24::{I24, PackedStruct};
 
 #[derive(Debug, Clone, PartialEq)]
 struct WireFormat {
     header: u32,
-    samples: [i24; 5],
+    samples: [I24; 5],
 }
 
 impl PackedStruct for WireFormat {
-    const PACKED_SIZE: usize = 4 + 5 * 3; // u32 + 5 * i24 = 19 bytes
+    const PACKED_SIZE: usize = 4 + 5 * 3; // u32 + 5 * I24 = 19 bytes
     
     fn from_packed_bytes(bytes: &[u8]) -> Option<Self> {
         // Implementation for deserializing from bytes
@@ -136,7 +136,7 @@ All types align with ``bytemuck`` safety requirements (``NoUninit``, ``Zeroable`
 
 ## Feature Flags
 
-- **pyo3**: Enables Python bindings for all integer types (i24, u24)
+- **pyo3**: Enables Python bindings for all integer types (`I24`, `U24`)
 - **serde**: Enables ``Serialize`` and ``Deserialize`` traits for all integer types
 - **alloc**: Enables bulk I/O operations and ``PackedStruct`` functionality
 
