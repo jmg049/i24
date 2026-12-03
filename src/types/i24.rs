@@ -22,7 +22,7 @@ use num_traits::NumCast;
 use num_traits::{FromPrimitive, Num, One, Signed, ToBytes, ToPrimitive, Zero};
 
 use crate::repr::I24Repr;
-use crate::{TryFromIntError, i24, out_of_range};
+use crate::{TryFromIntError, i24};
 
 #[allow(non_camel_case_types)]
 #[repr(transparent)]
@@ -74,13 +74,14 @@ use crate::{TryFromIntError, i24, out_of_range};
 ///  Note: Requires the ``alloc`` feature to be enabled.
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # #[cfg(feature = "alloc")] {
-/// use i24::I24;
+/// use i24::{I24, i24};
 /// let raw: &[u8] = &[0x00, 0x00, 0x01, 0xFF, 0xFF, 0xFF];
-/// let values = I24::read_i24s_be(raw).expect("Test value should convert successfully");
-/// assert_eq!(values[0].to_i32(), 1);
-/// assert_eq!(values[1].to_i32(), -1);
+/// let values = I24::read_i24s_be(raw).ok_or("length is not a multiple of 3")?;
+/// assert_eq!(values, [i24!(1), i24!(-1)]);
 /// # }
+/// # Ok(()) }
 /// ```
 ///
 /// ## Usage Notes
@@ -465,9 +466,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(-10).expect("Test value should convert successfully").abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).abs(), i24!(10));
+    /// assert_eq!(i24!(-10).abs(), i24!(10));
     /// ```
     #[inline]
     #[must_use]
@@ -484,9 +485,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").wrapping_abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(-10).expect("Test value should convert successfully").wrapping_abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).wrapping_abs(), i24!(10));
+    /// assert_eq!(i24!(-10).wrapping_abs(), i24!(10));
     /// assert_eq!(I24::MIN.wrapping_abs(), I24::MIN); // Wraps around
     /// ```
     #[inline]
@@ -504,9 +505,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").saturating_abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(-10).expect("Test value should convert successfully").saturating_abs(), I24::try_from_i32(10).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).saturating_abs(), i24!(10));
+    /// assert_eq!(i24!(-10).saturating_abs(), i24!(10));
     /// assert_eq!(I24::MIN.saturating_abs(), I24::MAX); // Saturates to MAX
     /// ```
     #[inline]
@@ -532,10 +533,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").signum(), I24::try_from_i32(1).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(0).expect("Test value should convert successfully").signum(), I24::try_from_i32(0).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(-10).expect("Test value should convert successfully").signum(), I24::try_from_i32(-1).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).signum(), i24!(1));
+    /// assert_eq!(i24!(0).signum(), i24!(0));
+    /// assert_eq!(i24!(-10).signum(), i24!(-1));
     /// ```
     #[inline]
     #[must_use]
@@ -553,10 +554,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert!(!I24::try_from_i32(10).expect("Test value should convert successfully").is_negative());
-    /// assert!(!I24::try_from_i32(0).expect("Test value should convert successfully").is_negative());
-    /// assert!(I24::try_from_i32(-10).expect("Test value should convert successfully").is_negative());
+    /// use i24::{I24, i24};
+    /// assert!(!i24!(10).is_negative());
+    /// assert!(!i24!(0).is_negative());
+    /// assert!(i24!(-10).is_negative());
     /// ```
     #[inline]
     #[must_use]
@@ -569,10 +570,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert!(I24::try_from_i32(10).expect("Test value should convert successfully").is_positive());
-    /// assert!(!I24::try_from_i32(0).expect("Test value should convert successfully").is_positive());
-    /// assert!(!I24::try_from_i32(-10).expect("Test value should convert successfully").is_positive());
+    /// use i24::{I24, i24};
+    /// assert!(i24!(10).is_positive());
+    /// assert!(!i24!(0).is_positive());
+    /// assert!(!i24!(-10).is_positive());
     /// ```
     #[inline]
     #[must_use]
@@ -588,10 +589,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").abs_sub(&I24::try_from_i32(5).expect("Test value should convert successfully")), I24::try_from_i32(5).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(5).expect("Test value should convert successfully").abs_sub(&I24::try_from_i32(10).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").abs_sub(&I24::try_from_i32(10).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).abs_sub(&i24!(5)), i24!(5));
+    /// assert_eq!(i24!(5).abs_sub(&i24!(10)), i24!(0));
+    /// assert_eq!(i24!(10).abs_sub(&i24!(10)), i24!(0));
     /// ```
     #[inline]
     #[must_use]
@@ -615,10 +616,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(-3).expect("Test value should convert successfully").clamp(I24::try_from_i32(-2).expect("Test value should convert successfully"), I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(-2).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(0).expect("Test value should convert successfully").clamp(I24::try_from_i32(-2).expect("Test value should convert successfully"), I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(2).expect("Test value should convert successfully").clamp(I24::try_from_i32(-2).expect("Test value should convert successfully"), I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(1).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(-3).clamp(i24!(-2), i24!(1)), i24!(-2));
+    /// assert_eq!(i24!(0).clamp(i24!(-2), i24!(1)), i24!(0));
+    /// assert_eq!(i24!(2).clamp(i24!(-2), i24!(1)), i24!(1));
     /// ```
     #[inline]
     #[must_use]
@@ -638,9 +639,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(1).expect("Test value should convert successfully").min(I24::try_from_i32(2).expect("Test value should convert successfully")), I24::try_from_i32(1).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(2).expect("Test value should convert successfully").min(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(1).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(1).min(i24!(2)), i24!(1));
+    /// assert_eq!(i24!(2).min(i24!(1)), i24!(1));
     /// ```
     #[inline]
     #[must_use]
@@ -653,9 +654,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(1).expect("Test value should convert successfully").max(I24::try_from_i32(2).expect("Test value should convert successfully")), I24::try_from_i32(2).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(2).expect("Test value should convert successfully").max(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(2).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(1).max(i24!(2)), i24!(2));
+    /// assert_eq!(i24!(2).max(i24!(1)), i24!(2));
     /// ```
     #[inline]
     #[must_use]
@@ -668,9 +669,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").wrapping_add(I24::try_from_i32(27).expect("Test value should convert successfully")), I24::try_from_i32(127).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MAX.wrapping_add(I24::try_from_i32(2).expect("Test value should convert successfully")), I24::MIN + I24::try_from_i32(1).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).wrapping_add(i24!(27)), i24!(127));
+    /// assert_eq!(I24::MAX.wrapping_add(i24!(2)), I24::MIN + i24!(1));
     /// ```
     #[inline]
     #[must_use]
@@ -683,9 +684,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").wrapping_sub(I24::try_from_i32(100).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MIN.wrapping_sub(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::MAX);
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).wrapping_sub(i24!(100)), i24!(0));
+    /// assert_eq!(I24::MIN.wrapping_sub(i24!(1)), I24::MAX);
     /// ```
     #[inline]
     #[must_use]
@@ -698,9 +699,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").wrapping_mul(I24::try_from_i32(12).expect("Test value should convert successfully")), I24::try_from_i32(120).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(25).expect("Test value should convert successfully").wrapping_mul(I24::try_from_i32(4).expect("Test value should convert successfully")), I24::try_from_i32(100).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).wrapping_mul(i24!(12)), i24!(120));
+    /// assert_eq!(i24!(25).wrapping_mul(i24!(4)), i24!(100));
     /// ```
     #[inline]
     #[must_use]
@@ -720,9 +721,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").wrapping_div(I24::try_from_i32(10).expect("Test value should convert successfully")), I24::try_from_i32(10).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MIN.wrapping_div(I24::try_from_i32(-1).expect("Test value should convert successfully")), I24::MIN); // Wraps around
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).wrapping_div(i24!(10)), i24!(10));
+    /// assert_eq!(I24::MIN.wrapping_div(i24!(-1)), I24::MIN); // Wraps around
     /// ```
     #[inline]
     #[must_use]
@@ -742,9 +743,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").wrapping_rem(I24::try_from_i32(10).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MIN.wrapping_rem(I24::try_from_i32(-1).expect("Test value should convert successfully")), I24::try_from_i32(0).expect("Test value should convert successfully")); // Wraps around
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).wrapping_rem(i24!(10)), i24!(0));
+    /// assert_eq!(I24::MIN.wrapping_rem(i24!(-1)), i24!(0)); // Wraps around
     /// ```
     #[inline]
     #[must_use]
@@ -757,8 +758,8 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").wrapping_neg(), I24::try_from_i32(-100).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).wrapping_neg(), i24!(-100));
     /// assert_eq!(I24::MIN.wrapping_neg(), I24::MIN); // Wraps around
     /// ```
     #[inline]
@@ -772,10 +773,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").saturating_add(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::try_from_i32(101).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MAX.saturating_add(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::MAX);
-    /// assert_eq!(I24::MIN.saturating_add(I24::try_from_i32(-1).expect("Test value should convert successfully")), I24::MIN);
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).saturating_add(i24!(1)), i24!(101));
+    /// assert_eq!(I24::MAX.saturating_add(i24!(1)), I24::MAX);
+    /// assert_eq!(I24::MIN.saturating_add(i24!(-1)), I24::MIN);
     /// ```
     #[inline]
     #[must_use]
@@ -797,10 +798,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").saturating_sub(I24::try_from_i32(127).expect("Test value should convert successfully")), I24::try_from_i32(-27).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MIN.saturating_sub(I24::try_from_i32(1).expect("Test value should convert successfully")), I24::MIN);
-    /// assert_eq!(I24::MAX.saturating_sub(I24::try_from_i32(-1).expect("Test value should convert successfully")), I24::MAX);
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).saturating_sub(i24!(127)), i24!(-27));
+    /// assert_eq!(I24::MIN.saturating_sub(i24!(1)), I24::MIN);
+    /// assert_eq!(I24::MAX.saturating_sub(i24!(-1)), I24::MAX);
     /// ```
     #[inline]
     #[must_use]
@@ -822,10 +823,10 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(10).expect("Test value should convert successfully").saturating_mul(I24::try_from_i32(12).expect("Test value should convert successfully")), I24::try_from_i32(120).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::try_from_i32(1000000).expect("Test value should convert successfully").saturating_mul(I24::try_from_i32(10).expect("Test value should convert successfully")), I24::MAX);
-    /// assert_eq!(I24::try_from_i32(-1000000).expect("Test value should convert successfully").saturating_mul(I24::try_from_i32(10).expect("Test value should convert successfully")), I24::MIN);
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(10).saturating_mul(i24!(12)), i24!(120));
+    /// assert_eq!(i24!(1000000).saturating_mul(i24!(10)), I24::MAX);
+    /// assert_eq!(i24!(-1000000).saturating_mul(i24!(10)), I24::MIN);
     /// ```
     #[inline]
     #[must_use]
@@ -846,9 +847,9 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").saturating_div(I24::try_from_i32(10).expect("Test value should convert successfully")), I24::try_from_i32(10).expect("Test value should convert successfully"));
-    /// assert_eq!(I24::MIN.saturating_div(I24::try_from_i32(-1).expect("Test value should convert successfully")), I24::MAX); // Saturates
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).saturating_div(i24!(10)), i24!(10));
+    /// assert_eq!(I24::MIN.saturating_div(i24!(-1)), I24::MAX); // Saturates
     /// ```
     #[inline]
     #[must_use]
@@ -865,8 +866,8 @@ impl I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;
-    /// assert_eq!(I24::try_from_i32(100).expect("Test value should convert successfully").saturating_neg(), I24::try_from_i32(-100).expect("Test value should convert successfully"));
+    /// use i24::{I24, i24};
+    /// assert_eq!(i24!(100).saturating_neg(), i24!(-100));
     /// assert_eq!(I24::MIN.saturating_neg(), I24::MAX); // Saturates
     /// ```
     #[inline]
@@ -1081,6 +1082,7 @@ macro_rules! impl_bin_op {
     )+};
 
     (impl $op: ident = $assign: ident $assign_fn: ident for $ty:ty {
+         $(#[$attr: meta])*
          fn $meth: ident($self: tt, $other: ident) {
             $($impl: tt)*
          }
@@ -1088,6 +1090,7 @@ macro_rules! impl_bin_op {
         impl $op<$ty> for I24 {
             type Output = Self;
 
+            $(#[$attr])*
             #[inline]
             fn $meth($self, $other: $ty) -> Self {
                 $($impl)*
@@ -1097,6 +1100,7 @@ macro_rules! impl_bin_op {
         impl $op<$ty> for &I24 {
             type Output = I24;
 
+            $(#[$attr])*
             #[inline]
             fn $meth(self, other: $ty) -> I24 {
                 <I24 as $op<$ty>>::$meth(*self, other)
@@ -1104,6 +1108,7 @@ macro_rules! impl_bin_op {
         }
 
         impl $assign<$ty> for I24 {
+            $(#[$attr])*
             #[inline]
             fn $assign_fn(&mut self, rhs: $ty) {
                 *self = $op::$meth(*self, rhs)
@@ -1138,6 +1143,11 @@ impl_bin_op! {
     }
 
     impl Div = DivAssign div_assign {
+        /// Integer division, rounding towards zero.
+        ///
+        /// # Panics
+        ///
+        /// Panics if the divisor is zero. Use [`I24::checked_div`] to get `None` instead.
         fn div(self, other) {
             let other_val = unsafe { I24::from_bits(other.to_bits()) };
             let result = <I24>::to_i32(self).wrapping_div(<I24>::to_i32(other_val));
@@ -1146,6 +1156,11 @@ impl_bin_op! {
     }
 
     impl Rem = RemAssign rem_assign {
+        /// Remainder of integer division, with the sign of the dividend.
+        ///
+        /// # Panics
+        ///
+        /// Panics if the divisor is zero. Use [`I24::checked_rem`] to get `None` instead.
         fn rem(self, other) {
             let other_val = unsafe { I24::from_bits(other.to_bits()) };
             let result = <I24>::to_i32(self).wrapping_rem(<I24>::to_i32(other_val));
@@ -1227,7 +1242,9 @@ macro_rules! impl_try {
             type Error = TryFromIntError;
 
             fn try_from(value: $ty) -> Result<Self, Self::Error> {
-                Self::$func_name(value).ok_or_else(out_of_range)
+                // A value outside the 24-bit range is also outside the `i8` range, so the
+                // `i8` conversion supplies the error.
+                Self::$func_name(value).map_or_else(|| i8::try_from(value).map(Self::from_i8), Ok)
             }
         }
 
@@ -1312,34 +1329,28 @@ impl Zero for I24 {
     }
 }
 
-pub const fn from_str_error(bad_val: &str) -> ParseIntError {
-    match i8::from_str_radix(bad_val, 10) {
-        Err(err) => err,
-        Ok(_) => unreachable!(),
-    }
-}
-
-const POSITIVE_OVERFLOW: ParseIntError = from_str_error("9999999999999999999999999999999999999999");
-
-const NEGATIVE_OVERFLOW: ParseIntError =
-    from_str_error("-9999999999999999999999999999999999999999");
-
 macro_rules! from_str {
     ($meth: ident($($args: tt)*)) => {
-        i32::$meth($($args)*)
-            .and_then(|x| I24::try_from_i32(x).ok_or_else(|| {
-                if x < 0 {
-                    NEGATIVE_OVERFLOW
-                } else {
-                    POSITIVE_OVERFLOW
-                }
-            }))
+        i32::$meth($($args)*).and_then(|x| match I24::try_from_i32(x) {
+            Some(value) => Ok(value),
+            // The text names a value outside the 24-bit range, so it is also outside the `i8`
+            // range, and parsing it as `i8` gives the overflow error with the right sign.
+            None => i8::$meth($($args)*).map(I24::from_i8),
+        })
     };
 }
 
 impl Num for I24 {
     type FromStrRadixErr = ParseIntError;
+    /// Parses `str` in base `radix`.
+    ///
+    /// A `radix` outside `2..=36` returns an error of kind `InvalidDigit`, because no digit is
+    /// valid in it.
     fn from_str_radix(str: &str, radix: u32) -> Result<Self, Self::FromStrRadixErr> {
+        if !(2..=36).contains(&radix) {
+            // A lone sign never parses and fails with `InvalidDigit`.
+            return "-".parse::<i8>().map(Self::from_i8);
+        }
         from_str!(from_str_radix(str, radix))
     }
 }
@@ -1690,12 +1701,12 @@ impl NumCast for I24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::I24;
+    /// use i24::{I24, i24};
     /// use num_traits::NumCast;
     ///
     /// // Successful conversions
-    /// assert_eq!(<I24 as NumCast>::from(1000i32), Some(I24::try_from_i32(1000).expect("value is in range")));
-    /// assert_eq!(<I24 as NumCast>::from(500u16), Some(I24::try_from_i32(500).expect("value is in range")));
+    /// assert_eq!(<I24 as NumCast>::from(1000i32), Some(i24!(1000)));
+    /// assert_eq!(<I24 as NumCast>::from(500u16), Some(i24!(500)));
     ///
     /// // Out of range conversions
     /// assert_eq!(<I24 as NumCast>::from(10_000_000i32), None);
@@ -1814,12 +1825,9 @@ pub mod python {
         #[staticmethod]
         #[pyo3(signature = (bytes: "list[int]", byteorder: "Literal['little', 'big', 'native']" = "native"), text_signature = "(bytes: list[int], byteorder: Literal['little', 'big', 'native']) -> Self")]
         fn from_bytes(bytes: &[u8], byteorder: Option<&str>) -> PyResult<Self> {
-            if bytes.len() != 3 {
-                return Err(pyo3::exceptions::PyValueError::new_err(
-                    "bytes must be exactly 3 bytes long",
-                ));
-            }
-            let byte_array: [u8; 3] = [bytes[0], bytes[1], bytes[2]];
+            let byte_array: [u8; 3] = bytes.try_into().map_err(|_| {
+                pyo3::exceptions::PyValueError::new_err("bytes must be exactly 3 bytes long")
+            })?;
             let byteorder = byteorder.unwrap_or("native");
             let value = match byteorder {
                 "little" => I24::from_le_bytes(byte_array),
@@ -2195,19 +2203,44 @@ pub mod python {
             // IMPORTANT: do not call `numpy::dtype::<I24>` here; that dispatches to
             // `I24::get_dtype` and will recurse.
             //
-            // NumPy has no native 24-bit integer dtype, and `I24` is represented in-memory
-            // as a 4-byte value with the top byte always zero. We therefore expose it as an
-            // opaque 4-byte dtype.
-            static DTYPE: PyOnceLock<Py<PyArrayDescr>> = PyOnceLock::new();
-
-            DTYPE
-                .get_or_init(py, || {
-                    PyArrayDescr::new(py, "V4")
-                        .expect("Failed to construct NumPy dtype for I24")
-                        .unbind()
-                })
+            // The module initialiser fills the cell. Code that embeds the type without
+            // importing the module gets the descriptor built here instead.
+            NUMPY_DTYPE
+                .get_or_init(py, || void4_dtype(py).unbind())
                 .clone_ref(py)
                 .into_bound(py)
+        }
+    }
+
+    /// The NumPy dtype of `I24`: an opaque 4-byte `V4`. NumPy has no 24-bit integer dtype, and
+    /// `I24` is stored in 4 bytes with the top byte zero.
+    static NUMPY_DTYPE: PyOnceLock<Py<PyArrayDescr>> = PyOnceLock::new();
+
+    /// Creates the `I24` NumPy dtype. The module initialiser calls this, so a failure is an
+    /// import error.
+    pub fn init_numpy_dtype(py: Python<'_>) -> PyResult<()> {
+        py.import("numpy")?;
+        NUMPY_DTYPE.get_or_try_init(py, || PyArrayDescr::new(py, "V4").map(Bound::unbind))?;
+        Ok(())
+    }
+
+    /// Builds the `V4` dtype through the NumPy C API: a fresh copy of the void descriptor with
+    /// its element size set to 4. The numpy crate builds its fixed-size string dtypes the same
+    /// way.
+    pub fn void4_dtype(py: Python<'_>) -> Bound<'_, PyArrayDescr> {
+        use numpy::npyffi::{NPY_TYPES, PY_ARRAY_API, PyDataType_SET_ELSIZE};
+
+        // SAFETY: `PyArray_DescrNewFromType` returns a new, unshared descriptor (a copy of the
+        // void singleton), so writing its element size changes no other dtype.
+        // `PyDataType_SET_ELSIZE` writes the field at the offset for the running NumPy ABI.
+        // `from_owned_ptr` takes ownership of the new reference (pyo3 raises its own error for
+        // a null pointer), and the object is a `PyArrayDescr`, so the cast is valid.
+        unsafe {
+            let descr = PY_ARRAY_API.PyArray_DescrNewFromType(py, NPY_TYPES::NPY_VOID as _);
+            if !descr.is_null() {
+                PyDataType_SET_ELSIZE(py, descr, 4);
+            }
+            Bound::from_owned_ptr(py, descr.cast()).cast_into_unchecked()
         }
     }
 
@@ -2266,7 +2299,7 @@ pub mod python {
 /// use i24::I24Bytes;
 ///
 /// // Convert from I24 to wire format
-/// let value = i24::I24::try_from(123456).expect("Test value should convert successfully");
+/// let value = i24::i24!(123456);
 /// let wire_bytes = I24Bytes::from_i24_le(value);
 ///
 /// // Convert back to I24
@@ -2299,7 +2332,7 @@ impl I24Bytes {
     ///
     /// let wire = I24Bytes([0x40, 0xE2, 0x01]); // 123456 in little-endian
     /// let value = wire.to_i24_le();
-    /// assert_eq!(value, i24::I24::try_from(123456).expect("Test value should convert successfully"));
+    /// assert_eq!(value, i24::i24!(123456));
     /// ```
     #[inline]
     #[must_use]
@@ -2316,7 +2349,7 @@ impl I24Bytes {
     ///
     /// let wire = I24Bytes([0x01, 0xE2, 0x40]); // 123456 in big-endian
     /// let value = wire.to_i24_be();
-    /// assert_eq!(value, i24::I24::try_from(123456).expect("Test value should convert successfully"));
+    /// assert_eq!(value, i24::i24!(123456));
     /// ```
     #[inline]
     #[must_use]
@@ -2331,7 +2364,7 @@ impl I24Bytes {
     /// ```
     /// use i24::I24Bytes;
     ///
-    /// let original = i24::I24::try_from(123456).expect("Test value should convert successfully");
+    /// let original = i24::i24!(123456);
     /// let wire = I24Bytes::from_i24_ne(original);
     /// let value = wire.to_i24_ne();
     /// assert_eq!(value, original);
@@ -2349,7 +2382,7 @@ impl I24Bytes {
     /// ```
     /// use i24::I24Bytes;
     ///
-    /// let value = i24::I24::try_from(123456).expect("Test value should convert successfully");
+    /// let value = i24::i24!(123456);
     /// let wire = I24Bytes::from_i24_le(value);
     /// assert_eq!(wire.0, [0x40, 0xE2, 0x01]); // little-endian bytes
     /// ```
@@ -2366,7 +2399,7 @@ impl I24Bytes {
     /// ```
     /// use i24::I24Bytes;
     ///
-    /// let value = i24::I24::try_from(123456).expect("Test value should convert successfully");
+    /// let value = i24::i24!(123456);
     /// let wire = I24Bytes::from_i24_be(value);
     /// assert_eq!(wire.0, [0x01, 0xE2, 0x40]); // big-endian bytes
     /// ```
@@ -2383,7 +2416,7 @@ impl I24Bytes {
     /// ```
     /// use i24::I24Bytes;
     ///
-    /// let value = i24::I24::try_from(123456).expect("Test value should convert successfully");
+    /// let value = i24::i24!(123456);
     /// let wire = I24Bytes::from_i24_ne(value);
     /// // Byte order depends on target architecture endianness
     /// ```
@@ -2524,13 +2557,13 @@ mod i24_bytes_pyo3 {
 
         fn extract(obj: pyo3::Borrowed<'a, 'py, pyo3::PyAny>) -> PyResult<Self> {
             let py_bytes: &[u8] = obj.extract()?;
-            if py_bytes.len() != 3 {
-                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            let bytes: [u8; 3] = py_bytes.try_into().map_err(|_| {
+                pyo3::exceptions::PyValueError::new_err(format!(
                     "Expected exactly 3 bytes for I24Bytes, got {}",
                     py_bytes.len()
-                )));
-            }
-            Ok(Self([py_bytes[0], py_bytes[1], py_bytes[2]]))
+                ))
+            })?;
+            Ok(Self(bytes))
         }
     }
 }
@@ -2553,6 +2586,50 @@ mod i24_tests {
         assert_eq!(a * b, i24!(5000));
         assert_eq!(a / b, i24!(2));
         assert_eq!(a % b, i24!(0));
+    }
+
+    /// Arrays of `I24` keep the opaque `V4` dtype and round-trip their values, through both the
+    /// descriptor built at import and the one built through the C API. Needs NumPy in the
+    /// embedded interpreter; without it the test has nothing to check and returns.
+    #[cfg(feature = "pyo3")]
+    #[test]
+    fn test_numpy_dtype_is_v4_and_arrays_round_trip() {
+        use numpy::{
+            Element, PyArray1, PyArrayDescr, PyArrayDescrMethods, PyArrayMethods,
+            PyUntypedArrayMethods,
+        };
+        use pyo3::prelude::*;
+        use std::vec::Vec;
+
+        pyo3::Python::initialize();
+        pyo3::Python::attach(|py| {
+            if py.import("numpy").is_err() {
+                std::eprintln!("numpy is not importable; skipping");
+                return;
+            }
+            let v4 = PyArrayDescr::new(py, "V4").unwrap();
+            let built = super::python::void4_dtype(py);
+            assert!(built.is_equiv_to(&v4));
+            assert_eq!(built.itemsize(), 4);
+            assert_eq!(built.alignment(), v4.alignment());
+            assert_eq!(built.char(), v4.char());
+
+            super::python::init_numpy_dtype(py).unwrap();
+            let dtype = I24::get_dtype(py);
+            assert!(dtype.is_equiv_to(&v4));
+            assert_eq!(dtype.str().unwrap().to_string(), "|V4");
+
+            let values = [I24::MIN, i24!(-1), I24::ZERO, i24!(1), I24::MAX];
+            let array = PyArray1::from_slice(py, &values);
+            assert!(array.dtype().is_equiv_to(&v4));
+            let back: Vec<I24> = array.to_vec().unwrap();
+            assert_eq!(back, values);
+
+            // A copy made by NumPy keeps the dtype and the bytes.
+            let copy = array.call_method0("copy").unwrap();
+            let copy = copy.cast::<PyArray1<I24>>().unwrap();
+            assert_eq!(copy.to_vec().unwrap(), values);
+        });
     }
 
     #[test]
@@ -2704,6 +2781,30 @@ mod i24_tests {
                 .kind(),
             IntErrorKind::NegOverflow
         );
+    }
+
+    #[test]
+    fn test_from_str_radix_errors() {
+        let too_big = <I24 as Num>::from_str_radix("800000", 16).expect_err("above I24::MAX");
+        assert_eq!(too_big.kind(), &IntErrorKind::PosOverflow);
+        let too_small = <I24 as Num>::from_str_radix("-800001", 16).expect_err("below I24::MIN");
+        assert_eq!(too_small.kind(), &IntErrorKind::NegOverflow);
+        assert_eq!(
+            <I24 as Num>::from_str_radix("-7f", 16).expect("in range"),
+            i24!(-127)
+        );
+        for radix in [0, 1, 37, u32::MAX] {
+            let err = <I24 as Num>::from_str_radix("1", radix).expect_err("bad radix");
+            assert_eq!(err.kind(), &IntErrorKind::InvalidDigit);
+        }
+    }
+
+    #[test]
+    fn test_try_from_out_of_range_is_an_error() {
+        assert!(I24::try_from(8_388_608i32).is_err());
+        assert!(I24::try_from(-8_388_609i64).is_err());
+        assert!(I24::try_from(u128::MAX).is_err());
+        assert_eq!(I24::try_from(-8_388_608i32).expect("in range"), I24::MIN);
     }
 
     #[test]

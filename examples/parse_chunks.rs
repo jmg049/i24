@@ -9,6 +9,7 @@
 //! It works well when you need maximum control or when the wire format has padding
 //! that doesn't match Rust struct alignment.
 
+use i24::i24;
 use i24::types::I24Bytes;
 
 /// Native data structure we want to parse to
@@ -71,24 +72,24 @@ pub fn serialize_records_le(records: &[DataStruct]) -> Vec<u8> {
     bytes
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create some test data
     let test_records = vec![
         DataStruct {
             t: 0x12345678,
-            ch1: i24::I24::try_from(123456).unwrap(),
-            ch2: i24::I24::try_from(-789012).unwrap(),
-            ch3: i24::I24::try_from(456789).unwrap(),
-            ch4: i24::I24::try_from(-123456).unwrap(),
-            s: i24::I24::try_from(789012).unwrap(),
+            ch1: i24!(123456),
+            ch2: i24!(-789012),
+            ch3: i24!(456789),
+            ch4: i24!(-123456),
+            s: i24!(789012),
         },
         DataStruct {
             t: 0x87654321,
-            ch1: i24::I24::try_from(-456789).unwrap(),
-            ch2: i24::I24::try_from(123456).unwrap(),
-            ch3: i24::I24::try_from(-789012).unwrap(),
-            ch4: i24::I24::try_from(456789).unwrap(),
-            s: i24::I24::try_from(-123456).unwrap(),
+            ch1: i24!(-456789),
+            ch2: i24!(123456),
+            ch3: i24!(-789012),
+            ch4: i24!(456789),
+            s: i24!(-123456),
         },
     ];
 
@@ -102,11 +103,13 @@ fn main() {
     println!(
         "\nSerialized {} bytes: {:02x?}",
         serialized.len(),
-        &serialized[..20]
+        serialized.get(..20).unwrap_or(&serialized)
     );
 
     // Parse back from bytes
-    let parsed: Vec<DataStruct> = parse_records_le(&serialized).unwrap().collect();
+    let parsed: Vec<DataStruct> = parse_records_le(&serialized)
+        .ok_or("serialized length is not a multiple of 19")?
+        .collect();
 
     println!("\nParsed records:");
     for (i, record) in parsed.iter().enumerate() {
@@ -114,7 +117,9 @@ fn main() {
     }
 
     // Verify round-trip
-    assert_eq!(test_records, parsed);
+    if test_records != parsed {
+        return Err("parsed records differ from the originals".into());
+    }
     println!("\n✓ Round-trip successful!");
 
     // Demonstrate error handling
@@ -123,6 +128,7 @@ fn main() {
         Some(_) => println!("\nUnexpected: should have failed"),
         None => println!("\n✓ Correctly rejected invalid input length"),
     }
+    Ok(())
 }
 
 #[cfg(test)]

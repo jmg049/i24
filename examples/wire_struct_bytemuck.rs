@@ -8,6 +8,7 @@
 //! to have matching padding, or you should use the chunking or zerocopy approaches instead.
 
 // Pod and Zeroable are not directly used but are traits implemented by I24Bytes
+use i24::i24;
 use i24::types::I24Bytes;
 
 /// Wire representation using byte types (safe for bytemuck::Pod)
@@ -74,7 +75,7 @@ pub fn parse_records_bytemuck(bytes: &[u8]) -> Option<Vec<DataStruct>> {
     }
 
     // Cast the byte slice to wire structs
-    let wire_structs: &[DataStructWire] = bytemuck::cast_slice(bytes);
+    let wire_structs: &[DataStructWire] = bytemuck::try_cast_slice(bytes).ok()?;
 
     // Convert each wire struct to native format
     Some(wire_structs.iter().map(|w| w.to_native_le()).collect())
@@ -92,7 +93,7 @@ pub fn serialize_records_bytemuck(records: &[DataStruct]) -> Vec<u8> {
     bytemuck::cast_slice(&wire_structs).to_vec()
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "DataStructWire size: {} bytes",
         std::mem::size_of::<DataStructWire>()
@@ -107,19 +108,19 @@ fn main() {
     let test_records = vec![
         DataStruct {
             t: 0x12345678,
-            ch1: i24::I24::try_from(123456).unwrap(),
-            ch2: i24::I24::try_from(-789012).unwrap(),
-            ch3: i24::I24::try_from(456789).unwrap(),
-            ch4: i24::I24::try_from(-123456).unwrap(),
-            s: i24::I24::try_from(789012).unwrap(),
+            ch1: i24!(123456),
+            ch2: i24!(-789012),
+            ch3: i24!(456789),
+            ch4: i24!(-123456),
+            s: i24!(789012),
         },
         DataStruct {
             t: 0x87654321,
-            ch1: i24::I24::try_from(-456789).unwrap(),
-            ch2: i24::I24::try_from(123456).unwrap(),
-            ch3: i24::I24::try_from(-789012).unwrap(),
-            ch4: i24::I24::try_from(456789).unwrap(),
-            s: i24::I24::try_from(-123456).unwrap(),
+            ch1: i24!(-456789),
+            ch2: i24!(123456),
+            ch3: i24!(-789012),
+            ch4: i24!(456789),
+            s: i24!(-123456),
         },
     ];
 
@@ -139,11 +140,12 @@ fn main() {
     // Show a portion of the byte representation
     println!(
         "First 32 bytes: {:02x?}",
-        &serialized[..32.min(serialized.len())]
+        serialized.get(..32).unwrap_or(&serialized)
     );
 
     // Parse back from bytes
-    let parsed = parse_records_bytemuck(&serialized).unwrap();
+    let parsed = parse_records_bytemuck(&serialized)
+        .ok_or("serialized bytes do not match the wire struct layout")?;
 
     println!("\nParsed records:");
     for (i, record) in parsed.iter().enumerate() {
@@ -151,11 +153,14 @@ fn main() {
     }
 
     // Verify round-trip
-    assert_eq!(test_records, parsed);
+    if test_records != parsed {
+        return Err("parsed records differ from the originals".into());
+    }
     println!("\n✓ Round-trip successful!");
 
     // Demonstrate the layout
-    let wire = DataStructWire::from_native_le(test_records[0]);
+    let first = test_records.first().ok_or("no test records")?;
+    let wire = DataStructWire::from_native_le(*first);
     println!("\nWire struct layout demo:");
     println!("  t_bytes: {:02x?}", wire.t_bytes);
     println!("  ch1: {:02x?}", wire.ch1.to_bytes());
@@ -163,6 +168,7 @@ fn main() {
     println!("  ch3: {:02x?}", wire.ch3.to_bytes());
     println!("  ch4: {:02x?}", wire.ch4.to_bytes());
     println!("  s: {:02x?}", wire.s.to_bytes());
+    Ok(())
 }
 
 #[cfg(test)]

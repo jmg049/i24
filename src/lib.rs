@@ -20,8 +20,6 @@
 #![warn(clippy::needless_return)] // Avoids `return` at the end of functions
 #![warn(clippy::let_unit_value)] // Avoids binding `()` to variables
 #![warn(clippy::manual_map)] // Use `.map()` instead of manual `match`
-#![warn(clippy::unwrap_used)] // Avoids using `unwrap()`
-#![warn(clippy::panic)] // Avoids using `panic!` in production code
 
 // Maintainability
 #![warn(missing_docs)] // Warns on missing documentation. Everything should be documented!
@@ -88,6 +86,7 @@
 //! For working with binary data, all types support reading/writing from byte arrays:
 //!
 //! ```rust
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use i24::{I24, U24};
 //!
 //! // Reading from bytes (little-endian, big-endian, native)
@@ -101,9 +100,10 @@
 //! # #[cfg(feature = "alloc")]
 //! # {
 //! let raw_data: &[u8] = &[0x00, 0x01, 0x02, 0x00, 0x01, 0xFF];
-//! let values: Vec<I24> = I24::read_i24s_be(raw_data).expect("valid buffer");
+//! let values: Vec<I24> = I24::read_i24s_be(raw_data).ok_or("length is not a multiple of 3")?;
 //! let encoded: Vec<u8> = I24::write_i24s_be(&values);
 //! # }
+//! # Ok(()) }
 //! ```
 //!
 //! ## Safety and Limitations
@@ -153,11 +153,6 @@ pub mod __macros__ {
 }
 
 pub(crate) type TryFromIntError = <i8 as TryFrom<i64>>::Error;
-
-#[allow(clippy::unwrap_used)] // Intentional use of unwrap
-pub(crate) fn out_of_range() -> TryFromIntError {
-    i8::try_from(i64::MIN).unwrap_err()
-}
 
 /// creates an `i24` from a constant expression
 /// will give a compile error if the expression overflows an i24
@@ -310,5 +305,6 @@ use pyo3::prelude::*;
 fn pyi24(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyI24>()?;
     m.add_class::<PyU24>()?;
+    crate::types::init_numpy_dtype(m.py())?;
     Ok(())
 }

@@ -23,6 +23,18 @@
   `__new__` replaces `__init__`; operator parameters are positional-only. The package ships
   `py.typed`.
 - `-I24::ZERO` no longer panics with "attempt to add with overflow" in debug builds.
+- `Num::from_str_radix` on `I24` and `U24` returns an `InvalidDigit` error for a radix outside
+  `2..=36`; it panicked.
+- Parsing a `U24` above `U24::MAX` gives an error of kind `PosOverflow`, as `u32` does; it gave
+  `InvalidDigit`.
+- `Div` and `Rem` on `I24` and `U24` document that a zero divisor panics and name
+  `checked_div` and `checked_rem`.
+- The `I24` NumPy dtype (`V4`) is created when the Python module is imported, so a failure there
+  is an import error. Rust code that uses the type without importing the module gets the same
+  dtype, built through the NumPy C API.
+- Doc examples, the README and `examples/` use `?` and the `i24!`/`u24!` macros instead of
+  `unwrap` and `expect`. Clippy denies `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!` and
+  `unimplemented!` outside test code.
 
 ## [2.4.0] - 2026-12-02
 

@@ -21,7 +21,7 @@ use num_traits::NumCast;
 use num_traits::{FromPrimitive, Num, One, ToBytes, ToPrimitive, Zero};
 
 use crate::repr::U24Repr;
-use crate::{TryFromIntError, out_of_range, u24};
+use crate::{TryFromIntError, u24};
 
 #[allow(non_camel_case_types)]
 #[repr(transparent)]
@@ -787,12 +787,11 @@ impl Hash for U24 {
 
 macro_rules! from_str {
     ($meth: ident($($args: tt)*)) => {
-        u32::$meth($($args)*).and_then(|n| {
-            U24::try_from_u32(n).ok_or_else(|| {
-                "number too large to fit in target type"
-                    .parse::<u32>()
-                    .unwrap_err()
-            })
+        u32::$meth($($args)*).and_then(|n| match U24::try_from_u32(n) {
+            Some(value) => Ok(value),
+            // The text names a value above the 24-bit range, so it is also above the `u8`
+            // range, and parsing it as `u8` gives the `PosOverflow` error.
+            None => u8::$meth($($args)*).map(U24::from_u8),
         })
     };
 }
@@ -855,12 +854,12 @@ impl NumCast for U24 {
     /// # Examples
     ///
     /// ```
-    /// use i24::U24;
+    /// use i24::{U24, u24};
     /// use num_traits::NumCast;
     ///
     /// // Successful conversions
-    /// assert_eq!(<U24 as NumCast>::from(1000u32), Some(U24::try_from_u32(1000).expect("value is in range")));
-    /// assert_eq!(<U24 as NumCast>::from(500i16), Some(U24::try_from_u32(500).expect("value is in range")));
+    /// assert_eq!(<U24 as NumCast>::from(1000u32), Some(u24!(1000)));
+    /// assert_eq!(<U24 as NumCast>::from(500i16), Some(u24!(500)));
     ///
     /// // Out of range or negative conversions
     /// assert_eq!(<U24 as NumCast>::from(20_000_000u32), None);
@@ -904,7 +903,15 @@ impl One for U24 {
 impl Num for U24 {
     type FromStrRadixErr = ParseIntError;
 
+    /// Parses `str` in base `radix`.
+    ///
+    /// A `radix` outside `2..=36` returns an error of kind `InvalidDigit`, because no digit is
+    /// valid in it.
     fn from_str_radix(str: &str, radix: u32) -> Result<Self, Self::FromStrRadixErr> {
+        if !(2..=36).contains(&radix) {
+            // A lone sign never parses and fails with `InvalidDigit`.
+            return "-".parse::<u8>().map(Self::from_u8);
+        }
         from_str!(from_str_radix(str, radix))
     }
 }
@@ -917,6 +924,7 @@ macro_rules! impl_U24_bin_op {
     )+};
 
     (impl $op: ident = $assign: ident $assign_fn: ident for $ty:ty {
+         $(#[$attr: meta])*
          fn $meth: ident($self: tt, $other: ident) {
             $($impl: tt)*
          }
@@ -924,6 +932,7 @@ macro_rules! impl_U24_bin_op {
         impl $op<$ty> for U24 {
             type Output = Self;
 
+            $(#[$attr])*
             #[inline]
             fn $meth($self, $other: $ty) -> Self {
                 $($impl)*
@@ -933,6 +942,7 @@ macro_rules! impl_U24_bin_op {
         impl $op<$ty> for &U24 {
             type Output = U24;
 
+            $(#[$attr])*
             #[inline]
             fn $meth(self, other: $ty) -> U24 {
                 <U24 as $op<$ty>>::$meth(*self, other)
@@ -940,6 +950,7 @@ macro_rules! impl_U24_bin_op {
         }
 
         impl $assign<$ty> for U24 {
+            $(#[$attr])*
             #[inline]
             fn $assign_fn(&mut self, rhs: $ty) {
                 *self = $op::$meth(*self, rhs)
@@ -968,6 +979,11 @@ impl_U24_bin_op! {
     }
 
     impl Div = DivAssign div_assign {
+        /// Integer division, rounding down.
+        ///
+        /// # Panics
+        ///
+        /// Panics if the divisor is zero. Use [`U24::checked_div`] to get `None` instead.
         fn div(self, other) {
             let other_val = unsafe { U24::from_bits(other.to_bits()) };
             let result = <U24>::to_u32(self).wrapping_div(<U24>::to_u32(other_val));
@@ -976,6 +992,11 @@ impl_U24_bin_op! {
     }
 
     impl Rem = RemAssign rem_assign {
+        /// Remainder of integer division.
+        ///
+        /// # Panics
+        ///
+        /// Panics if the divisor is zero. Use [`U24::checked_rem`] to get `None` instead.
         fn rem(self, other) {
             let other_val = unsafe { U24::from_bits(other.to_bits()) };
             let result = <U24>::to_u32(self).wrapping_rem(<U24>::to_u32(other_val));
@@ -1081,7 +1102,9 @@ macro_rules! impl_try {
             type Error = TryFromIntError;
 
             fn try_from(value: $ty) -> Result<Self, Self::Error> {
-                Self::$func_name(value).ok_or_else(out_of_range)
+                // A value outside the 24-bit range is also outside the `u8` range, so the
+                // `u8` conversion supplies the error.
+                Self::$func_name(value).map_or_else(|| u8::try_from(value).map(Self::from_u8), Ok)
             }
         }
 
@@ -1134,7 +1157,7 @@ impl_try! {
 /// use i24::U24Bytes;
 ///
 /// // Convert from U24 to wire format
-/// let value = i24::U24::try_from(123456).unwrap();
+/// let value = i24::u24!(123456);
 /// let wire_bytes = U24Bytes::from_u24_le(value);
 ///
 /// // Convert back to U24
@@ -1308,13 +1331,13 @@ mod u24_bytes_pyo3 {
 
         fn extract(obj: pyo3::Borrowed<'a, 'py, pyo3::PyAny>) -> PyResult<Self> {
             let py_bytes: &[u8] = obj.extract()?;
-            if py_bytes.len() != 3 {
-                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            let bytes: [u8; 3] = py_bytes.try_into().map_err(|_| {
+                pyo3::exceptions::PyValueError::new_err(format!(
                     "Expected exactly 3 bytes for U24Bytes, got {}",
                     py_bytes.len()
-                )));
-            }
-            Ok(Self([py_bytes[0], py_bytes[1], py_bytes[2]]))
+                ))
+            })?;
+            Ok(Self(bytes))
         }
     }
 }
@@ -1530,10 +1553,9 @@ pub mod python {
         #[staticmethod]
         #[pyo3(signature = (bytes: "list[int]", byteorder: "Literal['little', 'big', 'native']" = "native"), text_signature = "(bytes: list[int], byteorder: Optional[Literal['little', 'big', 'native']]>) -> U24")]
         fn from_bytes(bytes: &[u8], byteorder: Option<&str>) -> PyResult<Self> {
-            if bytes.len() != 3 {
-                return Err(PyValueError::new_err("bytes must be exactly 3 bytes long"));
-            }
-            let byte_array: [u8; 3] = [bytes[0], bytes[1], bytes[2]];
+            let byte_array: [u8; 3] = bytes
+                .try_into()
+                .map_err(|_| PyValueError::new_err("bytes must be exactly 3 bytes long"))?;
             let value = match byteorder.unwrap_or("native") {
                 "little" => U24::from_le_bytes(byte_array),
                 "big" => U24::from_be_bytes(byte_array),
@@ -1928,6 +1950,37 @@ pub mod python {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn parse_errors_have_the_std_kind() {
+        use super::U24;
+        use core::num::IntErrorKind;
+        use core::str::FromStr;
+        use num_traits::Num;
+
+        let too_big = U24::from_str("16777216").expect_err("above U24::MAX");
+        assert_eq!(too_big.kind(), &IntErrorKind::PosOverflow);
+        let too_big = <U24 as Num>::from_str_radix("1000000", 16).expect_err("above U24::MAX");
+        assert_eq!(too_big.kind(), &IntErrorKind::PosOverflow);
+        assert_eq!(
+            <U24 as Num>::from_str_radix("ff", 16).expect("in range"),
+            U24::from_u8(255)
+        );
+        for radix in [0, 1, 37, u32::MAX] {
+            let err = <U24 as Num>::from_str_radix("1", radix).expect_err("bad radix");
+            assert_eq!(err.kind(), &IntErrorKind::InvalidDigit);
+        }
+    }
+
+    #[test]
+    fn try_from_out_of_range_is_an_error() {
+        use super::U24;
+
+        assert!(U24::try_from(16_777_216u32).is_err());
+        assert!(U24::try_from(-1i32).is_err());
+        assert!(U24::try_from(u128::MAX).is_err());
+        assert_eq!(U24::try_from(16_777_215u32).expect("in range"), U24::MAX);
+    }
 
     #[cfg(feature = "alloc")]
     #[test]

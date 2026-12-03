@@ -76,17 +76,20 @@ For working with binary data, all types support reading/writing from byte arrays
 ````rust
 use i24::I24;
 
-// Reading from bytes (little-endian, big-endian, native)
-let bytes_le = [0x00, 0x01, 0x02]; // 3-byte representation
-let value = I24::from_le_bytes(bytes_le);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Reading from bytes (little-endian, big-endian, native)
+    let bytes_le = [0x00, 0x01, 0x02]; // 3-byte representation
+    let value = I24::from_le_bytes(bytes_le);
 
-// Writing to bytes
-let bytes: [u8; 3] = value.to_be_bytes();
+    // Writing to bytes
+    let bytes: [u8; 3] = value.to_be_bytes();
 
-// Bulk operations for slices
-let raw_data: &[u8] = &[0x00, 0x01, 0x02, 0x00, 0x01, 0xFF];
-let values: Vec<I24> = I24::read_i24s_be(raw_data).expect("valid buffer");
-let encoded: Vec<u8> = I24::write_i24s_be(&values);
+    // Bulk operations for slices
+    let raw_data: &[u8] = &[0x00, 0x01, 0x02, 0x00, 0x01, 0xFF];
+    let values: Vec<I24> = I24::read_i24s_be(raw_data).ok_or("length is not a multiple of 3")?;
+    let encoded: Vec<u8> = I24::write_i24s_be(&values);
+    Ok(())
+}
 ````
 
 ### Packed Structs

@@ -145,15 +145,15 @@ where
 {
     // Warmup
     let mut result = i24!(0);
-    for i in 0..values.len() - 1 {
-        result = op_func(values[i], values[i + 1]);
+    for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+        result = op_func(a, b);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() - 1 {
-            result = op_func(values[i], values[i + 1]);
+        for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+            result = op_func(a, b);
         }
     }
     let duration = start.elapsed();
@@ -161,7 +161,7 @@ where
     // Force the compiler to keep the result
     std::hint::black_box(result);
 
-    let ops_count = (values.len() - 1) * iterations;
+    let ops_count = values.len().saturating_sub(1) * iterations;
     let throughput = ops_count as f64 / (duration.as_secs_f64());
 
     BenchmarkResult {
@@ -185,15 +185,15 @@ where
 {
     // Warmup
     let mut result = u24!(0);
-    for i in 0..values.len() - 1 {
-        result = op_func(values[i], values[i + 1]);
+    for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+        result = op_func(a, b);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() - 1 {
-            result = op_func(values[i], values[i + 1]);
+        for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+            result = op_func(a, b);
         }
     }
     let duration = start.elapsed();
@@ -201,7 +201,7 @@ where
     // Force the compiler to keep the result
     std::hint::black_box(result);
 
-    let ops_count = (values.len() - 1) * iterations;
+    let ops_count = values.len().saturating_sub(1) * iterations;
     let throughput = ops_count as f64 / (duration.as_secs_f64());
 
     BenchmarkResult {
@@ -225,15 +225,15 @@ where
 {
     // Warmup
     let mut result = 0i32;
-    for i in 0..values.len() - 1 {
-        result = op_func(values[i], values[i + 1]);
+    for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+        result = op_func(a, b);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() - 1 {
-            result = op_func(values[i], values[i + 1]);
+        for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+            result = op_func(a, b);
         }
     }
     let duration = start.elapsed();
@@ -241,7 +241,7 @@ where
     // Force the compiler to keep the result
     std::hint::black_box(result);
 
-    let ops_count = (values.len() - 1) * iterations;
+    let ops_count = values.len().saturating_sub(1) * iterations;
     let throughput = ops_count as f64 / (duration.as_secs_f64());
 
     BenchmarkResult {
@@ -265,15 +265,15 @@ where
 {
     // Warmup
     let mut result = 0u32;
-    for i in 0..values.len() - 1 {
-        result = op_func(values[i], values[i + 1]);
+    for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+        result = op_func(a, b);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() - 1 {
-            result = op_func(values[i], values[i + 1]);
+        for (&a, &b) in values.iter().zip(values.iter().skip(1)) {
+            result = op_func(a, b);
         }
     }
     let duration = start.elapsed();
@@ -281,7 +281,7 @@ where
     // Force the compiler to keep the result
     std::hint::black_box(result);
 
-    let ops_count = (values.len() - 1) * iterations;
+    let ops_count = values.len().saturating_sub(1) * iterations;
     let throughput = ops_count as f64 / (duration.as_secs_f64());
 
     BenchmarkResult {
@@ -466,17 +466,15 @@ where
 {
     // Warmup
     let mut result = i24!(0);
-    for i in 0..values.len() {
-        let shift = shift_amounts[i % shift_amounts.len()];
-        result = op_func(values[i], shift);
+    for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+        result = op_func(value, shift);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() {
-            let shift = shift_amounts[i % shift_amounts.len()];
-            result = op_func(values[i], shift);
+        for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+            result = op_func(value, shift);
         }
     }
     let duration = start.elapsed();
@@ -509,17 +507,15 @@ where
 {
     // Warmup
     let mut result = u24!(0);
-    for i in 0..values.len() {
-        let shift = shift_amounts[i % shift_amounts.len()];
-        result = op_func(values[i], shift);
+    for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+        result = op_func(value, shift);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() {
-            let shift = shift_amounts[i % shift_amounts.len()];
-            result = op_func(values[i], shift);
+        for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+            result = op_func(value, shift);
         }
     }
     let duration = start.elapsed();
@@ -552,17 +548,15 @@ where
 {
     // Warmup
     let mut result = 0i32;
-    for i in 0..values.len() {
-        let shift = shift_amounts[i % shift_amounts.len()];
-        result = op_func(values[i], shift);
+    for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+        result = op_func(value, shift);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() {
-            let shift = shift_amounts[i % shift_amounts.len()];
-            result = op_func(values[i], shift);
+        for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+            result = op_func(value, shift);
         }
     }
     let duration = start.elapsed();
@@ -595,17 +589,15 @@ where
 {
     // Warmup
     let mut result = 0u32;
-    for i in 0..values.len() {
-        let shift = shift_amounts[i % shift_amounts.len()];
-        result = op_func(values[i], shift);
+    for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+        result = op_func(value, shift);
     }
 
     // Time it
     let start = Instant::now();
     for _ in 0..iterations {
-        for i in 0..values.len() {
-            let shift = shift_amounts[i % shift_amounts.len()];
-            result = op_func(values[i], shift);
+        for (&value, &shift) in values.iter().zip(shift_amounts.iter().cycle()) {
+            result = op_func(value, shift);
         }
     }
     let duration = start.elapsed();

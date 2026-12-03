@@ -16,4 +16,7 @@ pub use u24::{U24, U24Bytes};
 pub use i24::python::PyI24;
 
 #[cfg(feature = "pyo3")]
+pub(crate) use i24::python::init_numpy_dtype;
+
+#[cfg(feature = "pyo3")]
 pub use u24::python::PyU24;
