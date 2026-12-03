@@ -1358,7 +1358,7 @@ impl Neg for I24 {
     #[inline]
     fn neg(self) -> Self {
         // this is how you negate two's complement numbers
-        Self::from_bits_truncate((!self.to_bits()) + 1)
+        Self::from_bits_truncate((!self.to_bits()).wrapping_add(1))
     }
 }
 
@@ -2553,6 +2553,13 @@ mod i24_tests {
         assert_eq!(a * b, i24!(5000));
         assert_eq!(a / b, i24!(2));
         assert_eq!(a % b, i24!(0));
+    }
+
+    #[test]
+    fn test_neg_zero_and_min() {
+        assert_eq!(-I24::ZERO, I24::ZERO);
+        assert_eq!(-I24::MIN, I24::MIN);
+        assert_eq!(-I24::MAX, I24::MIN + i24!(1));
     }
 
     #[test]

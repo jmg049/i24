@@ -22,6 +22,7 @@
   typed as `bytes`, not `list[int]`; `__round__` is removed because the classes do not define it;
   `__new__` replaces `__init__`; operator parameters are positional-only. The package ships
   `py.typed`.
+- `-I24::ZERO` no longer panics with "attempt to add with overflow" in debug builds.
 
 ## [2.4.0] - 2026-12-02
 
