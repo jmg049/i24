@@ -1,0 +1,10 @@
+# Names the extension exposes that the stub leaves out on purpose.
+
+# i24 is the compiled submodule behind the package; the package stub is the public surface.
+i24.i24
+
+# Helpers behind the comparison operators; not public API.
+i24\.[IU]24\.__(eq|ne|lt|le|gt|ge)_int__
+
+# Reflected operators the binding generates for every binary operator.
+i24\.[IU]24\.__r(add|sub|mul|truediv|floordiv|mod|and|or|xor|lshift|rshift)__

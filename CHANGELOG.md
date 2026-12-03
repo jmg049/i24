@@ -4,6 +4,10 @@
 
 - The crate declares `rust-version = "1.85"`. `usize::is_multiple_of` (Rust 1.87) is no longer
   used, so every feature set builds on 1.85.
+- Python: the `.pyi` stub now matches the built module. `U24.from_bytes` and `U24.to_bytes` are
+  typed as `bytes`, not `list[int]`; `__round__` is removed because the classes do not define it;
+  `__new__` replaces `__init__`; operator parameters are positional-only. The package ships
+  `py.typed`.
 
 ## [2.4.0] - 2026-12-02
 

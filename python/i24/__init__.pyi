@@ -7,7 +7,9 @@ implemented in Rust and exposed to Python via PyO3.
 
 from typing import Literal, Optional, final
 
-__version__: str
+from typing_extensions import Self
+
+__all__ = ["I24", "U24"]
 
 @final
 class I24:
@@ -27,7 +29,7 @@ class I24:
     max_value: I24
     """The maximum value for I24: 8,388,607"""
 
-    def __init__(self, value: int) -> None:
+    def __new__(cls, value: int) -> Self:
         """
         Create a new I24 from a Python int.
 
@@ -36,6 +38,7 @@ class I24:
 
         Raises:
             ValueError: If value is out of range for I24
+            OverflowError: If value does not fit in a 32-bit signed integer
         """
         ...
 
@@ -44,17 +47,17 @@ class I24:
         bytes: bytes, byteorder: Literal["little", "big", "native"] = "native"
     ) -> I24:
         """
-        Create an I24 from a list of 3 bytes.
+        Create an I24 from 3 bytes.
 
         Args:
-            bytes: 3 bytes representing some integer (0-255)
+            bytes: Exactly 3 bytes
             byteorder: Byte order for interpretation ('little', 'big', or 'native')
 
         Returns:
             A new I24 instance
 
         Raises:
-            ValueError: If bytes list is not exactly 3 bytes long or byteorder is invalid
+            ValueError: If bytes is not exactly 3 bytes long or byteorder is invalid
         """
         ...
 
@@ -85,15 +88,15 @@ class I24:
         ...
 
     # Comparison operators
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-    def __lt__(self, other: I24) -> bool: ...
-    def __le__(self, other: I24) -> bool: ...
-    def __gt__(self, other: I24) -> bool: ...
-    def __ge__(self, other: I24) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __ne__(self, other: object, /) -> bool: ...
+    def __lt__(self, other: I24, /) -> bool: ...
+    def __le__(self, other: I24, /) -> bool: ...
+    def __gt__(self, other: I24, /) -> bool: ...
+    def __ge__(self, other: I24, /) -> bool: ...
 
     # Arithmetic operators
-    def __add__(self, other: I24) -> I24:
+    def __add__(self, other: I24, /) -> I24:
         """
         Add two I24 values.
 
@@ -102,7 +105,7 @@ class I24:
         """
         ...
 
-    def __sub__(self, other: I24) -> I24:
+    def __sub__(self, other: I24, /) -> I24:
         """
         Subtract two I24 values.
 
@@ -111,7 +114,7 @@ class I24:
         """
         ...
 
-    def __mul__(self, other: I24) -> I24:
+    def __mul__(self, other: I24, /) -> I24:
         """
         Multiply two I24 values.
 
@@ -120,7 +123,7 @@ class I24:
         """
         ...
 
-    def __truediv__(self, other: I24) -> float:
+    def __truediv__(self, other: I24, /) -> float:
         """
         Divide two I24 values (true division, returns float).
 
@@ -129,7 +132,7 @@ class I24:
         """
         ...
 
-    def __floordiv__(self, other: I24) -> I24:
+    def __floordiv__(self, other: I24, /) -> I24:
         """
         Floor divide two I24 values.
 
@@ -138,7 +141,7 @@ class I24:
         """
         ...
 
-    def __mod__(self, other: I24) -> I24:
+    def __mod__(self, other: I24, /) -> I24:
         """
         Modulo operation on two I24 values.
 
@@ -148,19 +151,19 @@ class I24:
         ...
 
     # Bitwise operations
-    def __and__(self, other: I24) -> I24:
+    def __and__(self, other: I24, /) -> I24:
         """Bitwise AND operation."""
         ...
 
-    def __or__(self, other: I24) -> I24:
+    def __or__(self, other: I24, /) -> I24:
         """Bitwise OR operation."""
         ...
 
-    def __xor__(self, other: I24) -> I24:
+    def __xor__(self, other: I24, /) -> I24:
         """Bitwise XOR operation."""
         ...
 
-    def __lshift__(self, other: int) -> I24:
+    def __lshift__(self, other: int, /) -> I24:
         """
         Left shift operation.
 
@@ -170,7 +173,7 @@ class I24:
         """
         ...
 
-    def __rshift__(self, other: int) -> I24:
+    def __rshift__(self, other: int, /) -> I24:
         """
         Right shift operation.
 
@@ -224,10 +227,6 @@ class I24:
         ...
 
     # Rounding methods
-    def __round__(self, ndigits: Optional[int] = None) -> I24:
-        """Round to nearest integer (returns self for I24)."""
-        ...
-
     def __ceil__(self) -> I24:
         """Ceiling (returns self for I24)."""
         ...
@@ -415,7 +414,7 @@ class U24:
     max_value: U24
     """The maximum value for U24: 16,777,215"""
 
-    def __init__(self, value: int) -> None:
+    def __new__(cls, value: int) -> Self:
         """
         Create a new U24 from a Python int.
 
@@ -424,25 +423,26 @@ class U24:
 
         Raises:
             ValueError: If value is out of range for U24
+            OverflowError: If value is negative or does not fit in a 32-bit unsigned integer
         """
         ...
 
     @staticmethod
     def from_bytes(
-        bytes: list[int], byteorder: Literal["little", "big", "native"] = "native"
+        bytes: bytes, byteorder: Literal["little", "big", "native"] = "native"
     ) -> U24:
         """
-        Create a U24 from a list of 3 bytes.
+        Create a U24 from 3 bytes.
 
         Args:
-            bytes: A list of exactly 3 integers (0-255) representing bytes
+            bytes: Exactly 3 bytes
             byteorder: Byte order for interpretation ('little', 'big', or 'native')
 
         Returns:
             A new U24 instance
 
         Raises:
-            ValueError: If bytes list is not exactly 3 bytes long or byteorder is invalid
+            ValueError: If bytes is not exactly 3 bytes long or byteorder is invalid
         """
         ...
 
@@ -457,15 +457,15 @@ class U24:
 
     def to_bytes(
         self, byteorder: Literal["little", "big", "native"] = "native"
-    ) -> list[int]:
+    ) -> bytes:
         """
-        Convert this U24 to a list of bytes.
+        Convert this U24 to a bytes object.
 
         Args:
             byteorder: Byte order for conversion ('little', 'big', or 'native')
 
         Returns:
-            A list of 3 integers (0-255) representing the bytes
+            A bytes object of length 3 representing the U24 value
 
         Raises:
             ValueError: If byteorder is invalid
@@ -473,15 +473,15 @@ class U24:
         ...
 
     # Comparison operators
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-    def __lt__(self, other: U24) -> bool: ...
-    def __le__(self, other: U24) -> bool: ...
-    def __gt__(self, other: U24) -> bool: ...
-    def __ge__(self, other: U24) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __ne__(self, other: object, /) -> bool: ...
+    def __lt__(self, other: U24, /) -> bool: ...
+    def __le__(self, other: U24, /) -> bool: ...
+    def __gt__(self, other: U24, /) -> bool: ...
+    def __ge__(self, other: U24, /) -> bool: ...
 
     # Arithmetic operators
-    def __add__(self, other: U24) -> U24:
+    def __add__(self, other: U24, /) -> U24:
         """
         Add two U24 values.
 
@@ -490,7 +490,7 @@ class U24:
         """
         ...
 
-    def __sub__(self, other: U24) -> U24:
+    def __sub__(self, other: U24, /) -> U24:
         """
         Subtract two U24 values.
 
@@ -499,7 +499,7 @@ class U24:
         """
         ...
 
-    def __mul__(self, other: U24) -> U24:
+    def __mul__(self, other: U24, /) -> U24:
         """
         Multiply two U24 values.
 
@@ -508,7 +508,7 @@ class U24:
         """
         ...
 
-    def __truediv__(self, other: U24) -> float:
+    def __truediv__(self, other: U24, /) -> float:
         """
         Divide two U24 values (true division, returns float).
 
@@ -517,7 +517,7 @@ class U24:
         """
         ...
 
-    def __floordiv__(self, other: U24) -> U24:
+    def __floordiv__(self, other: U24, /) -> U24:
         """
         Floor divide two U24 values.
 
@@ -526,7 +526,7 @@ class U24:
         """
         ...
 
-    def __mod__(self, other: U24) -> U24:
+    def __mod__(self, other: U24, /) -> U24:
         """
         Modulo operation on two U24 values.
 
@@ -536,19 +536,19 @@ class U24:
         ...
 
     # Bitwise operations
-    def __and__(self, other: U24) -> U24:
+    def __and__(self, other: U24, /) -> U24:
         """Bitwise AND operation."""
         ...
 
-    def __or__(self, other: U24) -> U24:
+    def __or__(self, other: U24, /) -> U24:
         """Bitwise OR operation."""
         ...
 
-    def __xor__(self, other: U24) -> U24:
+    def __xor__(self, other: U24, /) -> U24:
         """Bitwise XOR operation."""
         ...
 
-    def __lshift__(self, other: int) -> U24:
+    def __lshift__(self, other: int, /) -> U24:
         """
         Left shift operation.
 
@@ -558,7 +558,7 @@ class U24:
         """
         ...
 
-    def __rshift__(self, other: int) -> U24:
+    def __rshift__(self, other: int, /) -> U24:
         """
         Right shift operation.
 
@@ -594,10 +594,6 @@ class U24:
         ...
 
     # Rounding methods
-    def __round__(self, ndigits: Optional[int] = None) -> U24:
-        """Round to nearest integer (returns self for U24)."""
-        ...
-
     def __ceil__(self) -> U24:
         """Ceiling (returns self for U24)."""
         ...
