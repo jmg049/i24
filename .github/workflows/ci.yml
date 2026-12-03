@@ -125,6 +125,47 @@ jobs:
           FEATURES: ${{ matrix.features }}
         run: cargo check --target thumbv7em-none-eabihf --features "$FEATURES"
 
+  msrv:
+    name: msrv (${{ matrix.target || 'host' }}, ${{ matrix.features || 'default' }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - features: ""
+          - features: "alloc"
+          - features: "std,alloc"
+          - features: "serde"
+          - features: "zerocopy"
+          - features: "ndarray"
+          - features: "num-cast"
+          - features: "std,alloc,serde,zerocopy,ndarray,num-cast,pyo3"
+          - features: ""
+            target: thumbv7em-none-eabihf
+          - features: "alloc,serde,zerocopy"
+            target: thumbv7em-none-eabihf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust at the declared MSRV
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$msrv"
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+          rustup toolchain install "$msrv" --profile minimal ${TARGET:+--target "$TARGET"} --no-self-update
+          rustup default "$msrv"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: msrv-${{ matrix.target }}-${{ matrix.features }}
+      - name: check
+        env:
+          FEATURES: ${{ matrix.features }}
+          TARGET: ${{ matrix.target }}
+        run: cargo check ${TARGET:+--target "$TARGET"} --features "$FEATURES"
+
   doc:
     runs-on: ubuntu-24.04
     env:

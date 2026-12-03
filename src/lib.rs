@@ -257,7 +257,7 @@ pub trait PackedStruct: Sized {
     /// is not a multiple of `PACKED_SIZE`.
     #[cfg(feature = "alloc")]
     fn from_packed_slice(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(Self::PACKED_SIZE) {
+        if bytes.len() % Self::PACKED_SIZE != 0 {
             return None;
         }
 

@@ -823,7 +823,7 @@ impl I24 {
     /// length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub fn read_i24s_le(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 
@@ -851,7 +851,7 @@ impl I24 {
     /// `Some(&[I24Bytes])`, or `None` if the input slice length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub const fn read_i24s_le_slice(bytes: &[u8]) -> Option<&[I24Bytes]> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 
@@ -881,7 +881,7 @@ impl I24 {
     /// length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub fn read_i24s_be(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 
@@ -910,7 +910,7 @@ impl I24 {
     /// A vector containing the parsed `I24` values.
     #[cfg(feature = "alloc")]
     pub unsafe fn read_i24s_le_unchecked(bytes: &[u8]) -> Vec<Self> {
-        debug_assert!(bytes.len().is_multiple_of(3));
+        debug_assert!(bytes.len() % 3 == 0);
         let chunks: &[I24Bytes] = bytemuck::cast_slice(bytes);
         chunks.iter().map(|b| b.to_i24_le()).collect()
     }
@@ -922,7 +922,7 @@ impl I24 {
     ///
     /// The caller must ensure that `bytes.len()` is a multiple of 3.
     pub unsafe fn read_i24s_le_slice_unchecked(bytes: &[u8]) -> &[I24Bytes] {
-        debug_assert!(bytes.len().is_multiple_of(3));
+        debug_assert!(bytes.len() % 3 == 0);
         // Safety: `I24Bytes` is transparent over `[u8; 3]`, has an alignment of 1 and is valid for
         // any bytes, and `len / 3` of them fit in `bytes`.
         unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast::<I24Bytes>(), bytes.len() / 3) }
@@ -944,7 +944,7 @@ impl I24 {
     /// A vector containing the parsed `I24` values.
     #[cfg(feature = "alloc")]
     pub unsafe fn read_i24s_be_unchecked(bytes: &[u8]) -> Vec<Self> {
-        debug_assert!(bytes.len().is_multiple_of(3));
+        debug_assert!(bytes.len() % 3 == 0);
         let chunks: &[I24Bytes] = bytemuck::cast_slice(bytes);
         chunks.iter().map(|b| b.to_i24_be()).collect()
     }
@@ -981,7 +981,7 @@ impl I24 {
     /// length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub fn read_i24s_ne(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 

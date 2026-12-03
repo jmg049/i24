@@ -528,7 +528,7 @@ impl U24 {
     /// length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub fn read_u24s_le(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 
@@ -558,7 +558,7 @@ impl U24 {
     /// length is not a multiple of 3.
     #[cfg(feature = "alloc")]
     pub fn read_u24s_be(bytes: &[u8]) -> Option<Vec<Self>> {
-        if !bytes.len().is_multiple_of(3) {
+        if bytes.len() % 3 != 0 {
             return None;
         }
 
@@ -587,7 +587,7 @@ impl U24 {
     /// A vector containing the parsed `U24` values.
     #[cfg(feature = "alloc")]
     pub unsafe fn read_u24s_le_unchecked(bytes: &[u8]) -> Vec<Self> {
-        debug_assert!(bytes.len().is_multiple_of(3));
+        debug_assert!(bytes.len() % 3 == 0);
         let chunks: &[U24Bytes] = bytemuck::cast_slice(bytes);
         chunks.iter().map(|b| b.to_u24_le()).collect()
     }
@@ -608,7 +608,7 @@ impl U24 {
     /// A vector containing the parsed `U24` values.
     #[cfg(feature = "alloc")]
     pub unsafe fn read_u24s_be_unchecked(bytes: &[u8]) -> Vec<Self> {
-        debug_assert!(bytes.len().is_multiple_of(3));
+        debug_assert!(bytes.len() % 3 == 0);
         let chunks: &[U24Bytes] = bytemuck::cast_slice(bytes);
         chunks.iter().map(|b| b.to_u24_be()).collect()
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- The crate declares `rust-version = "1.85"`. `usize::is_multiple_of` (Rust 1.87) is no longer
+  used, so every feature set builds on 1.85.
+
 ## [2.4.0] - 2026-12-02
 
 - **Breaking:** `I24::read_i24s_le_slice` and `I24::read_i24s_le_slice_unchecked` return

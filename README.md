@@ -47,6 +47,8 @@ cargo add i24
 
 to get the latest version.
 
+The minimum supported Rust version is 1.85, the first release with the 2024 edition.
+
 ### Basic Usage
 
 ````rust
