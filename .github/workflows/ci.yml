@@ -152,13 +152,11 @@ jobs:
         run: cargo clippy --all-targets --features "$ALL_FEATURES" -- -D warnings
       - name: test (pyo3)
         run: cargo test --features "$ALL_FEATURES"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build the extension and install the test tools
-        run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install maturin numpy pytest mypy
-          VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop
+        run: uv sync --no-default-groups --group test --locked --python "${{ matrix.python }}"
       - name: pytest
-        run: .venv/bin/python -m pytest python/tests -v
+        run: uv run --no-sync pytest python/tests -v
 
   msrv:
     name: msrv (${{ matrix.target || 'host' }}, ${{ matrix.features || 'default' }})

@@ -59,6 +59,19 @@ pip install maturin
 maturin develop --release
 ```
 
+### Running the Tests
+
+The `test` dependency group in `pyproject.toml` holds pytest, mypy and maturin. With
+[uv](https://docs.astral.sh/uv/), `uv sync` builds the extension into `.venv`; the second command
+runs the tests, including the check that the type stub matches the built module:
+
+```bash
+uv sync --no-default-groups --group test
+uv run --no-sync pytest python/tests
+```
+
+After a change to the Rust code, run `uv sync --no-default-groups --group test --reinstall-package i24_type` to rebuild.
+
 ## Quick Start
 
 ### Basic Usage

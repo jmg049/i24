@@ -47,7 +47,14 @@ include = ["**/*.pyi", "**/py.typed", "logo.png"]
 exclude = ["**/examples/*", "**/tests/*"]
 
 [dependency-groups]
+test = [
+    "maturin>=1.0,<2.0",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "typing-extensions>=4.0",
+]
 dev = [
+    { include-group = "test" },
     "myst-parser>=3.0.1",
     "sphinx>=4.0",
     "sphinx-copybutton>=0.5.2",
