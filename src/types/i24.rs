@@ -218,6 +218,75 @@ impl I24 {
         Self(self.0.swap_bytes())
     }
 
+    /// Returns the number of ones in the 24-bit representation.
+    #[inline]
+    #[must_use]
+    pub const fn count_ones(self) -> u32 {
+        self.to_bits().count_ones()
+    }
+
+    /// Returns the number of zeros in the 24-bit representation.
+    #[inline]
+    #[must_use]
+    pub const fn count_zeros(self) -> u32 {
+        Self::BITS - self.count_ones()
+    }
+
+    /// Returns the number of leading zeros in the 24-bit representation.
+    #[inline]
+    #[must_use]
+    pub const fn leading_zeros(self) -> u32 {
+        self.to_bits().leading_zeros() - (u32::BITS - Self::BITS)
+    }
+
+    /// Returns the number of trailing zeros in the 24-bit representation.
+    ///
+    /// Zero has 24 trailing zeros.
+    #[inline]
+    #[must_use]
+    pub const fn trailing_zeros(self) -> u32 {
+        (self.to_bits() | (1 << Self::BITS)).trailing_zeros()
+    }
+
+    /// Returns the number of leading ones in the 24-bit representation.
+    #[inline]
+    #[must_use]
+    pub const fn leading_ones(self) -> u32 {
+        (self.to_bits() << (u32::BITS - Self::BITS)).leading_ones()
+    }
+
+    /// Returns the number of trailing ones in the 24-bit representation.
+    #[inline]
+    #[must_use]
+    pub const fn trailing_ones(self) -> u32 {
+        self.to_bits().trailing_ones()
+    }
+
+    /// Rotates the 24 bits left by `n` places, wrapping the bits that leave the top
+    /// around to the bottom. `n` is taken modulo 24.
+    #[inline]
+    #[must_use]
+    pub const fn rotate_left(self, n: u32) -> Self {
+        let n = n % Self::BITS;
+        let bits = self.to_bits();
+        Self::from_bits_truncate((bits << n) | (bits >> (Self::BITS - n)))
+    }
+
+    /// Rotates the 24 bits right by `n` places, wrapping the bits that leave the bottom
+    /// around to the top. `n` is taken modulo 24.
+    #[inline]
+    #[must_use]
+    pub const fn rotate_right(self, n: u32) -> Self {
+        self.rotate_left(Self::BITS - n % Self::BITS)
+    }
+
+    /// Reverses the order of the 24 bits.
+    #[inline]
+    #[must_use]
+    pub const fn reverse_bits(self) -> Self {
+        Self::from_bits_truncate(self.to_bits().reverse_bits() >> (u32::BITS - Self::BITS))
+    }
+
     /// Converts self to little endian from the target's endianness.
     /// On little endian this is a no-op. On big endian the bytes are swapped.
     #[inline]
@@ -1914,22 +1983,22 @@ pub mod python {
 
         #[pyo3(signature = (), text_signature = "($self) -> int")]
         const fn count_ones(&self) -> u32 {
-            self.value.to_i32().count_ones()
+            self.value.count_ones()
         }
 
         #[pyo3(signature = (), text_signature = "($self) -> int")]
         const fn count_zeros(&self) -> u32 {
-            self.value.to_i32().count_zeros()
+            self.value.count_zeros()
         }
 
         #[pyo3(signature = (), text_signature = "($self) -> int")]
         const fn leading_zeros(&self) -> u32 {
-            self.value.to_i32().leading_zeros()
+            self.value.leading_zeros()
         }
 
         #[pyo3(signature = (), text_signature = "($self) -> int")]
         const fn trailing_zeros(&self) -> u32 {
-            self.value.to_i32().trailing_zeros()
+            self.value.trailing_zeros()
         }
 
         // Checked methods
@@ -2054,12 +2123,7 @@ pub mod python {
         // Pythonic method names
         #[pyo3(signature = (), text_signature = "($self) -> int")]
         const fn bit_length(&self) -> u32 {
-            let val = if self.value.to_i32() < 0 {
-                (!self.value.to_i32()) as u32
-            } else {
-                self.value.to_i32() as u32
-            };
-            32 - val.leading_zeros()
+            u32::BITS - self.value.to_i32().unsigned_abs().leading_zeros()
         }
 
         #[pyo3(signature = (), text_signature = "($self) -> int")]
@@ -3692,5 +3756,125 @@ mod wire_tests {
 
         // These operations should compile if ScalarOperand is properly implemented
         // Note: actual arithmetic depends on ndarray implementing ops for I24/i32
+    }
+
+    mod bit_queries {
+        use crate::I24;
+
+        /// Every single-bit, single-hole and low-mask pattern plus a few fixed ones.
+        fn samples() -> [u32; 80] {
+            let mut out = [0u32; 80];
+            let fixed = [
+                0u32, 0x80, 0x7F_FFFF, 0x80_0000, 0xFF_FFFE, 0x01_0000, 0xFF_FFFF,
+            ];
+            let mut n = 0;
+            while n < fixed.len() {
+                out[n] = fixed[n];
+                n += 1;
+            }
+            for i in 0..24 {
+                out[n] = 1 << i;
+                out[n + 24] = 0xFF_FFFF ^ (1 << i);
+                n += 1;
+            }
+            n += 24;
+            for i in 0..=24 {
+                out[n] = (1u32 << i) - 1;
+                n += 1;
+            }
+            assert_eq!(n, 80);
+            out
+        }
+
+        fn bit(bits: u32, i: u32) -> bool {
+            bits >> i & 1 == 1
+        }
+
+        fn from_pattern(bits: u32) -> I24 {
+            I24::from_bits_truncate(bits)
+        }
+
+        fn pattern(value: I24) -> u32 {
+            value.to_bits() & 0xFF_FFFF
+        }
+
+        #[test]
+        fn bit_counts_use_24_bit_width() {
+            for bits in samples() {
+                let v = from_pattern(bits);
+                let ones = (0..24).filter(|&i| bit(bits, i)).count() as u32;
+                let leading_zeros = (0..24).take_while(|&i| !bit(bits, 23 - i)).count() as u32;
+                let trailing_zeros = (0..24).take_while(|&i| !bit(bits, i)).count() as u32;
+                let leading_ones = (0..24).take_while(|&i| bit(bits, 23 - i)).count() as u32;
+                let trailing_ones = (0..24).take_while(|&i| bit(bits, i)).count() as u32;
+                assert_eq!(v.count_ones(), ones, "{bits:#x}");
+                assert_eq!(v.count_zeros(), 24 - ones, "{bits:#x}");
+                assert_eq!(v.leading_zeros(), leading_zeros, "{bits:#x}");
+                assert_eq!(v.trailing_zeros(), trailing_zeros, "{bits:#x}");
+                assert_eq!(v.leading_ones(), leading_ones, "{bits:#x}");
+                assert_eq!(v.trailing_ones(), trailing_ones, "{bits:#x}");
+            }
+        }
+
+        #[test]
+        fn bit_count_extremes() {
+            let zero = I24::ZERO;
+            assert_eq!(zero.count_ones(), 0);
+            assert_eq!(zero.count_zeros(), 24);
+            assert_eq!(zero.leading_zeros(), 24);
+            assert_eq!(zero.trailing_zeros(), 24);
+            assert_eq!(zero.leading_ones(), 0);
+            assert_eq!(zero.trailing_ones(), 0);
+            assert_eq!(from_pattern(1).leading_zeros(), 23);
+            let all = from_pattern(0xFF_FFFF);
+            assert_eq!(all.count_ones(), 24);
+            assert_eq!(all.count_zeros(), 0);
+            assert_eq!(all.leading_ones(), 24);
+            assert_eq!(all.trailing_ones(), 24);
+            assert_eq!(all.leading_zeros(), 0);
+            assert_eq!(all.trailing_zeros(), 0);
+        }
+
+        #[test]
+        fn rotations_wrap_within_24_bits() {
+            for bits in samples() {
+                let v = from_pattern(bits);
+                for n in 0..=50u32 {
+                    let k = n % 24;
+                    let mut left = 0u32;
+                    for i in 0..24 {
+                        if bit(bits, i) {
+                            left |= 1 << ((i + k) % 24);
+                        }
+                    }
+                    assert_eq!(pattern(v.rotate_left(n)), left, "{bits:#x} rotl {n}");
+                    assert_eq!(v.rotate_left(n).rotate_right(n), v);
+                    assert_eq!(pattern(v.rotate_right(n)), pattern(v.rotate_left(24 - k)));
+                }
+            }
+            assert_eq!(pattern(from_pattern(0x80_0001).rotate_left(1)), 0x00_0003);
+            assert_eq!(pattern(from_pattern(0x00_0003).rotate_right(1)), 0x80_0001);
+        }
+
+        #[test]
+        fn reverse_bits_reverses_24_bits() {
+            assert_eq!(pattern(from_pattern(1).reverse_bits()), 0x80_0000);
+            assert_eq!(pattern(from_pattern(0x00_00F0).reverse_bits()), 0x0F_0000);
+            for bits in samples() {
+                let v = from_pattern(bits);
+                let reversed = pattern(v.reverse_bits());
+                for i in 0..24 {
+                    assert_eq!(bit(reversed, i), bit(bits, 23 - i), "{bits:#x}");
+                }
+                assert_eq!(v.reverse_bits().reverse_bits(), v);
+            }
+        }
+
+        #[test]
+        fn swap_bytes_swaps_the_three_bytes() {
+            let v = from_pattern(0x12_34_56);
+            assert_eq!(pattern(v.swap_bytes()), 0x56_34_12);
+            assert_eq!(v.swap_bytes().swap_bytes(), v);
+        }
     }
 }

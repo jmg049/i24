@@ -204,15 +204,79 @@ def test_shift_errors():
             cls(1) >> 32
 
 
-def test_bit_queries():
-    assert I24(0b1011).count_ones() == 3
-    assert U24(0b1011).count_ones() == 3
-    assert I24(8).trailing_zeros() == 3
-    assert U24(8).trailing_zeros() == 3
-    assert I24(255).bit_length() == 8
-    assert U24(255).bit_length() == 8
-    assert U24(0).bit_length() == 0
+def _bit_pattern(value):
+    """The value's 24 bits as an unsigned int."""
+    return value & 0xFFFFFF
+
+
+def _bit_string(value):
+    return format(_bit_pattern(value), "024b")
+
+
+I24_BIT_VALUES = sorted(
+    {I24_MIN, I24_MIN + 1, -255, -8, -5, -2, -1, 0, 1, 2, 5, 8, 255, I24_MAX}
+    | {1 << i for i in range(23)}
+    | {-(1 << i) for i in range(23)}
+)
+U24_BIT_VALUES = sorted(
+    {0, 1, 2, 5, 8, 255, 2**23 - 1, 2**23, U24_MAX - 1, U24_MAX}
+    | {1 << i for i in range(24)}
+    | {(1 << i) - 1 for i in range(25)}
+)
+BIT_CASES = [(I24, v) for v in I24_BIT_VALUES] + [(U24, v) for v in U24_BIT_VALUES]
+
+
+@pytest.mark.parametrize(("cls", "value"), BIT_CASES)
+def test_bit_queries_use_24_bit_width(cls, value):
+    bits = _bit_string(value)
+    x = cls(value)
+    assert x.count_ones() == bits.count("1")
+    assert x.count_zeros() == bits.count("0")
+    assert x.leading_zeros() == len(bits) - len(bits.lstrip("0"))
+    assert x.trailing_zeros() == len(bits) - len(bits.rstrip("0"))
+
+
+@pytest.mark.parametrize(("cls", "value"), BIT_CASES)
+def test_bit_length_and_bit_count_match_python_int(cls, value):
+    assert cls(value).bit_length() == value.bit_length()
+    assert cls(value).bit_count() == value.bit_count()
+
+
+@pytest.mark.parametrize("cls", [I24, U24])
+def test_bit_query_extremes(cls):
+    zero = cls(0)
+    assert zero.count_ones() == 0
+    assert zero.count_zeros() == 24
+    assert zero.leading_zeros() == 24
+    assert zero.trailing_zeros() == 24
+    assert zero.bit_length() == 0
+    assert cls(1).leading_zeros() == 23
+    assert cls(1).count_zeros() == 23
+
+
+def test_i24_bit_query_known_values():
+    assert I24(-1).count_ones() == 24
+    assert I24(-1).count_zeros() == 0
+    assert I24(-1).leading_zeros() == 0
+    assert I24(-1).trailing_zeros() == 0
+    assert I24(-1).bit_length() == 1
+    assert I24(-8).bit_length() == 4
+    assert I24(I24_MIN).bit_length() == 24
+    assert I24(I24_MIN).leading_zeros() == 0
+    assert I24(I24_MIN).trailing_zeros() == 23
+    assert I24(I24_MIN).count_ones() == 1
+    assert I24(I24_MAX).leading_zeros() == 1
+    assert I24(I24_MAX).count_ones() == 23
     assert I24(-5).bit_count() == 2
+
+
+def test_u24_bit_query_known_values():
+    assert U24(U24_MAX).count_ones() == 24
+    assert U24(U24_MAX).leading_zeros() == 0
+    assert U24(U24_MAX).bit_length() == 24
+    assert U24(2**23).leading_zeros() == 0
+    assert U24(2**23).trailing_zeros() == 23
+    assert U24(255).bit_length() == 8
     assert U24(7).bit_count() == 3
 
 

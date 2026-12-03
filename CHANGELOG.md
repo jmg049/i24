@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `I24` and `U24` gain `count_ones`, `count_zeros`, `leading_zeros`, `trailing_zeros`,
+  `leading_ones`, `trailing_ones`, `rotate_left`, `rotate_right` and `reverse_bits`, all over the
+  24-bit width.
+- Python: the bit queries count over 24 bits. `I24(-1).count_ones()` is 24, not 32;
+  `leading_zeros`, `count_zeros` and `trailing_zeros` of zero are 24 on both classes; and
+  `I24.bit_length` of a negative value matches `int.bit_length`.
 - The crate declares `rust-version = "1.85"`. `usize::is_multiple_of` (Rust 1.87) is no longer
   used, so every feature set builds on 1.85.
 - Python: the `.pyi` stub now matches the built module. `U24.from_bytes` and `U24.to_bytes` are
