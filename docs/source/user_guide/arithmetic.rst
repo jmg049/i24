@@ -42,6 +42,27 @@ The standard arithmetic operators work as expected:
    result = a % b
    print(result.to_int())  # 0
 
+Floor division and modulo follow Python's ``int``: the quotient rounds towards negative infinity
+and the remainder takes the sign of the divisor, so ``I24(-7) // 2`` is ``I24(-4)`` and
+``I24(-7) % 2`` is ``I24(1)``.
+
+Mixing with Python ints
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A plain ``int`` can be on either side of ``+``, ``-``, ``*``, ``/``, ``//``, ``%``, ``&``, ``|``
+and ``^``. Arithmetic returns the same class, and a result outside the range raises
+``OverflowError``. ``round`` returns the same class: ``round(I24(1234), -2)`` is ``I24(1200)``.
+Other types, including ``float`` and the other of ``I24`` and ``U24``, raise ``TypeError``.
+
+.. code-block:: python
+
+   from i24 import I24
+
+   a = I24(1000)
+   print(a + 1)       # 1001
+   print(5000 - a)    # 4000
+   print(round(I24(1234), -2))  # 1200
+
 Overflow Behavior
 ~~~~~~~~~~~~~~~~~
 

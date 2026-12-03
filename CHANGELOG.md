@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Python: `I24` and `U24` work with plain `int`. Comparisons, `+ - * / // % & | ^` and their
+  reflected forms accept an `int` on either side; results outside the range raise `OverflowError`,
+  and unrelated types return `NotImplemented`. `round()` is supported, including negative
+  `ndigits`. `hash` equals the hash of the equal `int`, so equal values are interchangeable as
+  dict keys. `I24` and `U24` still do not mix.
+- Python: `I24` `//` and `%` follow `int` (floor division, remainder with the sign of the
+  divisor); they truncated towards zero. `I24.min_value // -1` raises `OverflowError`, not
+  `ZeroDivisionError`.
 - `I24` and `U24` gain `count_ones`, `count_zeros`, `leading_zeros`, `trailing_zeros`,
   `leading_ones`, `trailing_ones`, `rotate_left`, `rotate_right` and `reverse_bits`, all over the
   24-bit width.

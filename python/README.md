@@ -237,6 +237,32 @@ greater = a > b        # Greater than
 greater_eq = a >= b    # Greater than or equal
 ```
 
+### Mixing with Python `int`
+
+A plain `int` works on either side of the comparison, arithmetic and bitwise operators. The
+result of arithmetic is the same class, and a result outside the range raises `OverflowError`.
+`I24` and `U24` do not mix with each other, and other types (such as `float`) raise `TypeError`.
+
+```python
+from i24 import I24, U24
+
+a = I24(1000)
+
+a == 1000          # True
+a < 2000           # True
+a + 1              # I24(1001)
+5000 - a           # I24(4000)
+-7 // I24(2)       # I24(-4), floor division as for int
+a + 2**24          # OverflowError
+a + 1.5            # TypeError
+round(I24(1234), -2)  # I24(1200), ties to even as for int
+hash(a) == hash(1000) # True
+```
+
+`//` and `%` follow Python's `int`: `I24(-7) // 2` is `I24(-4)` and `I24(-7) % 2` is `I24(1)`.
+`bit_length` and `bit_count` match `int.bit_length` and `int.bit_count`; `count_ones`,
+`count_zeros`, `leading_zeros` and `trailing_zeros` count over the 24 bits.
+
 ## Byte Operations and Endianness
 
 All byte operations support three byte orders:

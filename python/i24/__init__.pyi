@@ -90,76 +90,88 @@ class I24:
     # Comparison operators
     def __eq__(self, other: object, /) -> bool: ...
     def __ne__(self, other: object, /) -> bool: ...
-    def __lt__(self, other: I24, /) -> bool: ...
-    def __le__(self, other: I24, /) -> bool: ...
-    def __gt__(self, other: I24, /) -> bool: ...
-    def __ge__(self, other: I24, /) -> bool: ...
+    def __lt__(self, other: int | I24, /) -> bool: ...
+    def __le__(self, other: int | I24, /) -> bool: ...
+    def __gt__(self, other: int | I24, /) -> bool: ...
+    def __ge__(self, other: int | I24, /) -> bool: ...
 
     # Arithmetic operators
-    def __add__(self, other: I24, /) -> I24:
+    def __add__(self, other: int | I24, /) -> I24:
         """
-        Add two I24 values.
+        Add a I24 or an int.
 
         Raises:
             OverflowError: If the result overflows I24 range
         """
         ...
 
-    def __sub__(self, other: I24, /) -> I24:
+    def __sub__(self, other: int | I24, /) -> I24:
         """
-        Subtract two I24 values.
+        Subtract a I24 or an int.
 
         Raises:
             OverflowError: If the result overflows I24 range
         """
         ...
 
-    def __mul__(self, other: I24, /) -> I24:
+    def __mul__(self, other: int | I24, /) -> I24:
         """
-        Multiply two I24 values.
+        Multiply by a I24 or an int.
 
         Raises:
             OverflowError: If the result overflows I24 range
         """
         ...
 
-    def __truediv__(self, other: I24, /) -> float:
+    def __truediv__(self, other: int | I24, /) -> float:
         """
-        Divide two I24 values (true division, returns float).
+        True division by a I24 or an int; returns a float.
 
         Raises:
             ZeroDivisionError: If dividing by zero
         """
         ...
 
-    def __floordiv__(self, other: I24, /) -> I24:
+    def __floordiv__(self, other: int | I24, /) -> I24:
         """
-        Floor divide two I24 values.
+        Floor division by a I24 or an int, rounding towards negative infinity.
+
+        Raises:
+            ZeroDivisionError: If dividing by zero
+            OverflowError: If the result is outside the I24 range
+        """
+        ...
+
+    def __mod__(self, other: int | I24, /) -> I24:
+        """
+        Remainder of division by a I24 or an int, with the sign of the divisor.
 
         Raises:
             ZeroDivisionError: If dividing by zero
         """
         ...
 
-    def __mod__(self, other: I24, /) -> I24:
-        """
-        Modulo operation on two I24 values.
-
-        Raises:
-            ZeroDivisionError: If dividing by zero
-        """
-        ...
+    # Reflected arithmetic and bitwise operators, for a plain int on the left
+    def __radd__(self, other: int, /) -> I24: ...
+    def __rsub__(self, other: int, /) -> I24: ...
+    def __rmul__(self, other: int, /) -> I24: ...
+    def __rtruediv__(self, other: int, /) -> float: ...
+    def __rfloordiv__(self, other: int, /) -> I24: ...
+    def __rmod__(self, other: int, /) -> I24: ...
+    def __rand__(self, other: int, /) -> I24: ...
+    def __ror__(self, other: int, /) -> I24: ...
+    def __rxor__(self, other: int, /) -> I24: ...
 
     # Bitwise operations
-    def __and__(self, other: I24, /) -> I24:
+    def __and__(self, other: int | I24, /) -> I24:
         """Bitwise AND operation."""
         ...
 
-    def __or__(self, other: I24, /) -> I24:
+    def __or__(self, other: int | I24, /) -> I24:
         """Bitwise OR operation."""
         ...
 
-    def __xor__(self, other: I24, /) -> I24:
+    def __xor__(self, other: int | I24, /) -> I24:
         """Bitwise XOR operation."""
         ...
 
@@ -227,6 +239,18 @@ class I24:
         ...
 
     # Rounding methods
+    def __round__(self, ndigits: int | None = None, /) -> I24:
+        """
+        Round to ``ndigits`` decimal places, as ``round(int, ndigits)`` does.
+
+        Without ``ndigits`` or with ``ndigits >= 0`` the value is returned unchanged.
+        Negative ``ndigits`` round to a multiple of ``10 ** -ndigits``, ties to even.
+
+        Raises:
+            OverflowError: If the rounded value is outside the I24 range
+        """
+        ...
+
     def __ceil__(self) -> I24:
         """Ceiling (returns self for I24)."""
         ...
@@ -475,76 +499,88 @@ class U24:
     # Comparison operators
     def __eq__(self, other: object, /) -> bool: ...
     def __ne__(self, other: object, /) -> bool: ...
-    def __lt__(self, other: U24, /) -> bool: ...
-    def __le__(self, other: U24, /) -> bool: ...
-    def __gt__(self, other: U24, /) -> bool: ...
-    def __ge__(self, other: U24, /) -> bool: ...
+    def __lt__(self, other: int | U24, /) -> bool: ...
+    def __le__(self, other: int | U24, /) -> bool: ...
+    def __gt__(self, other: int | U24, /) -> bool: ...
+    def __ge__(self, other: int | U24, /) -> bool: ...
 
     # Arithmetic operators
-    def __add__(self, other: U24, /) -> U24:
+    def __add__(self, other: int | U24, /) -> U24:
         """
-        Add two U24 values.
+        Add a U24 or an int.
 
         Raises:
             OverflowError: If the result overflows U24 range
         """
         ...
 
-    def __sub__(self, other: U24, /) -> U24:
+    def __sub__(self, other: int | U24, /) -> U24:
         """
-        Subtract two U24 values.
+        Subtract a U24 or an int.
 
         Raises:
             OverflowError: If the result overflows U24 range
         """
         ...
 
-    def __mul__(self, other: U24, /) -> U24:
+    def __mul__(self, other: int | U24, /) -> U24:
         """
-        Multiply two U24 values.
+        Multiply by a U24 or an int.
 
         Raises:
             OverflowError: If the result overflows U24 range
         """
         ...
 
-    def __truediv__(self, other: U24, /) -> float:
+    def __truediv__(self, other: int | U24, /) -> float:
         """
-        Divide two U24 values (true division, returns float).
+        True division by a U24 or an int; returns a float.
 
         Raises:
             ZeroDivisionError: If dividing by zero
         """
         ...
 
-    def __floordiv__(self, other: U24, /) -> U24:
+    def __floordiv__(self, other: int | U24, /) -> U24:
         """
-        Floor divide two U24 values.
+        Floor division by a U24 or an int, rounding towards negative infinity.
+
+        Raises:
+            ZeroDivisionError: If dividing by zero
+            OverflowError: If the result is outside the U24 range
+        """
+        ...
+
+    def __mod__(self, other: int | U24, /) -> U24:
+        """
+        Remainder of division by a U24 or an int, with the sign of the divisor.
 
         Raises:
             ZeroDivisionError: If dividing by zero
         """
         ...
 
-    def __mod__(self, other: U24, /) -> U24:
-        """
-        Modulo operation on two U24 values.
-
-        Raises:
-            ZeroDivisionError: If dividing by zero
-        """
-        ...
+    # Reflected arithmetic and bitwise operators, for a plain int on the left
+    def __radd__(self, other: int, /) -> U24: ...
+    def __rsub__(self, other: int, /) -> U24: ...
+    def __rmul__(self, other: int, /) -> U24: ...
+    def __rtruediv__(self, other: int, /) -> float: ...
+    def __rfloordiv__(self, other: int, /) -> U24: ...
+    def __rmod__(self, other: int, /) -> U24: ...
+    def __rand__(self, other: int, /) -> U24: ...
+    def __ror__(self, other: int, /) -> U24: ...
+    def __rxor__(self, other: int, /) -> U24: ...
 
     # Bitwise operations
-    def __and__(self, other: U24, /) -> U24:
+    def __and__(self, other: int | U24, /) -> U24:
         """Bitwise AND operation."""
         ...
 
-    def __or__(self, other: U24, /) -> U24:
+    def __or__(self, other: int | U24, /) -> U24:
         """Bitwise OR operation."""
         ...
 
-    def __xor__(self, other: U24, /) -> U24:
+    def __xor__(self, other: int | U24, /) -> U24:
         """Bitwise XOR operation."""
         ...
 
@@ -594,6 +630,18 @@ class U24:
         ...
 
     # Rounding methods
+    def __round__(self, ndigits: int | None = None, /) -> U24:
+        """
+        Round to ``ndigits`` decimal places, as ``round(int, ndigits)`` does.
+
+        Without ``ndigits`` or with ``ndigits >= 0`` the value is returned unchanged.
+        Negative ``ndigits`` round to a multiple of ``10 ** -ndigits``, ties to even.
+
+        Raises:
+            OverflowError: If the rounded value is outside the U24 range
+        """
+        ...
+
     def __ceil__(self) -> U24:
         """Ceiling (returns self for U24)."""
         ...

@@ -1450,12 +1450,15 @@ mod ndarray_support {
 #[cfg(feature = "pyo3")]
 pub mod python {
     use crate::U24;
+    use crate::types::pynum::{BinOp, int_operand, overflow, round_to_digits, true_divide};
     use numpy::{Element, PyArrayDescr};
     use pyo3::Py;
     use pyo3::{
+        IntoPyObjectExt,
         conversion::{FromPyObject, IntoPyObject},
-        exceptions::{PyOverflowError, PyValueError, PyZeroDivisionError},
+        exceptions::{PyOverflowError, PyTypeError, PyValueError},
         prelude::*,
+        pyclass::CompareOp,
         sync::PyOnceLock,
     };
 
@@ -1467,6 +1470,46 @@ pub mod python {
     pub struct PyU24 {
         /// The wrapped `U24` value.
         pub value: U24,
+    }
+
+    impl PyU24 {
+        const fn as_i128(&self) -> i128 {
+            self.value.to_u32() as i128
+        }
+
+        /// Reads an operand that is either this type or a plain Python `int`.
+        fn operand(obj: &Bound<'_, PyAny>) -> PyResult<Option<i128>> {
+            if let Ok(same) = obj.cast::<Self>() {
+                return Ok(Some(same.get().as_i128()));
+            }
+            int_operand(obj)
+        }
+
+        /// Runs `self op other`, or `other op self` when `reflected`, and checks the result
+        /// against the range of `U24`.
+        fn binary(
+            &self,
+            py: Python<'_>,
+            other: &Bound<'_, PyAny>,
+            op: BinOp,
+            reflected: bool,
+        ) -> PyResult<Py<PyAny>> {
+            let Some(other) = Self::operand(other)? else {
+                return Ok(py.NotImplemented());
+            };
+            let (lhs, rhs) = if reflected {
+                (other, self.as_i128())
+            } else {
+                (self.as_i128(), other)
+            };
+            let value = op
+                .apply(lhs, rhs)?
+                .try_into()
+                .ok()
+                .and_then(U24::try_from_u32)
+                .ok_or_else(|| overflow("U24", op.noun()))?;
+            Ok(Py::new(py, Self { value })?.into_any())
+        }
     }
 
     #[pymethods]
@@ -1536,119 +1579,98 @@ pub mod python {
             self.value.to_u32()
         }
 
-        // Comparison operators
-        fn __eq__(&self, other: &Self) -> bool {
-            self.value == other.value
-        }
-
-        fn __ne__(&self, other: &Self) -> bool {
-            self.value != other.value
-        }
-
-        fn __lt__(&self, other: &Self) -> bool {
-            self.value < other.value
-        }
-
-        fn __le__(&self, other: &Self) -> bool {
-            self.value <= other.value
-        }
-
-        fn __gt__(&self, other: &Self) -> bool {
-            self.value > other.value
-        }
-
-        fn __ge__(&self, other: &Self) -> bool {
-            self.value >= other.value
-        }
-
-        // Cross-type comparisons with Python int
-        const fn __eq_int__(&self, other: u32) -> bool {
-            self.value.to_u32() == other
-        }
-
-        const fn __ne_int__(&self, other: u32) -> bool {
-            self.value.to_u32() != other
-        }
-
-        const fn __lt_int__(&self, other: u32) -> bool {
-            self.value.to_u32() < other
-        }
-
-        const fn __le_int__(&self, other: u32) -> bool {
-            self.value.to_u32() <= other
-        }
-
-        const fn __gt_int__(&self, other: u32) -> bool {
-            self.value.to_u32() > other
-        }
-
-        const fn __ge_int__(&self, other: u32) -> bool {
-            self.value.to_u32() >= other
-        }
-
-        // Arithmetic operators
-        fn __add__(&self, other: &Self) -> PyResult<Self> {
-            self.value.checked_add(other.value).map_or_else(
-                || Err(PyOverflowError::new_err("U24 addition overflow")),
-                |result| Ok(Self { value: result }),
+        // Comparisons and arithmetic accept this type and plain Python ints. Any other
+        // operand gives `NotImplemented`, so Python tries the other operand's reflected method.
+        fn __richcmp__(
+            &self,
+            py: Python<'_>,
+            other: &Bound<'_, PyAny>,
+            op: CompareOp,
+        ) -> PyResult<Py<PyAny>> {
+            Self::operand(other)?.map_or_else(
+                || Ok(py.NotImplemented()),
+                |rhs| op.matches(self.as_i128().cmp(&rhs)).into_py_any(py),
             )
         }
 
-        fn __sub__(&self, other: &Self) -> PyResult<Self> {
-            self.value.checked_sub(other.value).map_or_else(
-                || Err(PyOverflowError::new_err("U24 subtraction overflow")),
-                |result| Ok(Self { value: result }),
-            )
+        fn __add__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Add, false)
         }
 
-        fn __mul__(&self, other: &Self) -> PyResult<Self> {
-            self.value.checked_mul(other.value).map_or_else(
-                || Err(PyOverflowError::new_err("U24 multiplication overflow")),
-                |result| Ok(Self { value: result }),
-            )
+        fn __radd__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Add, true)
         }
 
-        fn __truediv__(&self, other: &Self) -> PyResult<f64> {
-            if other.value.to_u32() == 0 {
-                return Err(PyZeroDivisionError::new_err("division by zero"));
-            }
-            Ok(f64::from(self.value.to_u32()) / f64::from(other.value.to_u32()))
+        fn __sub__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Sub, false)
         }
 
-        fn __floordiv__(&self, other: &Self) -> PyResult<Self> {
-            self.value.checked_div(other.value).map_or_else(
-                || Err(PyZeroDivisionError::new_err("division by zero")),
-                |result| Ok(Self { value: result }),
-            )
+        fn __rsub__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Sub, true)
         }
 
-        fn __mod__(&self, other: &Self) -> PyResult<Self> {
-            self.value.checked_rem(other.value).map_or_else(
-                || Err(PyZeroDivisionError::new_err("division by zero")),
-                |result| Ok(Self { value: result }),
-            )
+        fn __mul__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Mul, false)
         }
 
-        // Bitwise operations
-        const fn __and__(&self, other: &Self) -> Self {
-            let result = self.value.to_u32() & other.value.to_u32();
-            Self {
-                value: U24::wrapping_from_u32(result),
-            }
+        fn __rmul__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Mul, true)
         }
 
-        const fn __or__(&self, other: &Self) -> Self {
-            let result = self.value.to_u32() | other.value.to_u32();
-            Self {
-                value: U24::wrapping_from_u32(result),
-            }
+        fn __floordiv__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::FloorDiv, false)
         }
 
-        const fn __xor__(&self, other: &Self) -> Self {
-            let result = self.value.to_u32() ^ other.value.to_u32();
-            Self {
-                value: U24::wrapping_from_u32(result),
-            }
+        fn __rfloordiv__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::FloorDiv, true)
+        }
+
+        fn __mod__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Mod, false)
+        }
+
+        fn __rmod__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Mod, true)
+        }
+
+        fn __and__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::And, false)
+        }
+
+        fn __rand__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::And, true)
+        }
+
+        fn __or__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Or, false)
+        }
+
+        fn __ror__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Or, true)
+        }
+
+        fn __xor__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Xor, false)
+        }
+
+        fn __rxor__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            self.binary(py, other, BinOp::Xor, true)
+        }
+
+        fn __truediv__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            let Some(rhs) = Self::operand(other)? else {
+                return Ok(py.NotImplemented());
+            };
+            let (lhs, rhs) = (self.as_i128(), rhs);
+            true_divide(lhs, rhs)?.into_py_any(py)
+        }
+
+        fn __rtruediv__(&self, py: Python<'_>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+            let Some(rhs) = Self::operand(other)? else {
+                return Ok(py.NotImplemented());
+            };
+            let (lhs, rhs) = (rhs, self.as_i128());
+            true_divide(lhs, rhs)?.into_py_any(py)
         }
 
         fn __lshift__(&self, other: u32) -> PyResult<Self> {
@@ -1781,12 +1803,9 @@ pub mod python {
         }
 
         // Additional Python magic methods
-        fn __hash__(&self) -> u64 {
-            use std::collections::hash_map::DefaultHasher;
-            use std::hash::{Hash, Hasher};
-            let mut hasher = DefaultHasher::new();
-            self.value.hash(&mut hasher);
-            hasher.finish()
+        /// Equal to the hash of the equal Python `int`.
+        const fn __hash__(&self) -> isize {
+            self.value.to_u32() as isize
         }
 
         const fn __pos__(&self) -> Self {
@@ -1812,6 +1831,28 @@ pub mod python {
         #[pyo3(signature = (), text_signature = "() -> tuple[int, int]")]
         const fn as_integer_ratio(&self) -> (u32, u32) {
             (self.value.to_u32(), 1)
+        }
+
+        #[pyo3(signature = (ndigits = None), text_signature = "($self, ndigits=None) -> U24")]
+        fn __round__(&self, ndigits: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+            let Some(ndigits) = ndigits else {
+                return Ok(Self { value: self.value });
+            };
+            let ndigits = int_operand(ndigits)?.ok_or_else(|| {
+                PyTypeError::new_err(format!(
+                    "'{}' object cannot be interpreted as an integer",
+                    ndigits
+                        .get_type()
+                        .name()
+                        .map_or_else(|_| "?".into(), |n| n.to_string())
+                ))
+            })?;
+            round_to_digits(self.as_i128(), ndigits)
+                .try_into()
+                .ok()
+                .and_then(U24::try_from_u32)
+                .map(|value| Self { value })
+                .ok_or_else(|| overflow("U24", "rounding"))
         }
 
         const fn __ceil__(&self) -> Self {

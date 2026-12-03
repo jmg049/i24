@@ -6,6 +6,9 @@
 mod i24;
 mod u24;
 
+#[cfg(feature = "pyo3")]
+mod pynum;
+
 pub use i24::{I24, I24Bytes};
 pub use u24::{U24, U24Bytes};
 

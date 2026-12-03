@@ -139,6 +139,16 @@ I24 and U24 support all standard comparison operators:
    print(b > a)   # True
    print(b >= a)  # True
 
+A plain ``int`` can be on either side of a comparison, and ``hash`` of a value equals ``hash`` of
+the equal ``int``. ``I24`` and ``U24`` never compare equal to each other, and ordering them raises
+``TypeError``:
+
+.. code-block:: python
+
+   print(a == 100)   # True
+   print(150 < b)    # True
+   print(a == 100.0) # False
+
    # Works with U24 too
    x = U24(1000)
    y = U24(2000)
