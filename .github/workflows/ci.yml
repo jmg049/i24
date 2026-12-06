@@ -1,7 +1,7 @@
 # Formatting, Clippy, tests and documentation on every push to main and every pull
-# request. Every warning fails its job. The `python` job builds the bindings with maturin and
-# runs the pytest suite and the `pyo3` feature tests. The crate is no_std without the `std` feature,
-# so one job builds for a bare-metal target.
+# request. Every warning fails its job. The `python` job builds the bindings with maturin, runs
+# the pytest suite, then runs the `pyo3` feature tests in the same environment. The crate is
+# no_std without the `std` feature, so one job builds for a bare-metal target.
 name: CI
 
 on:
@@ -147,16 +147,28 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: python-${{ matrix.python }}
-      # The pyo3 feature links libpython, so these run against the interpreter set up above.
-      - name: clippy (pyo3)
-        run: cargo clippy --all-targets --features "$ALL_FEATURES" -- -D warnings
-      - name: test (pyo3)
-        run: cargo test --features "$ALL_FEATURES"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build the extension and install the test tools
         run: uv sync --no-default-groups --group test --locked --python "${{ matrix.python }}"
       - name: pytest
         run: uv run --no-sync pytest python/tests -v
+      # The pyo3 feature embeds Python in the Rust tests. Point it at the synced environment so
+      # that NumPy is importable there.
+      - name: Use the synced environment for the pyo3 build
+        run: |
+          uv run --no-sync python - >> "$GITHUB_ENV" <<'EOF'
+          import sys, sysconfig
+          print(f"PYO3_PYTHON={sys.executable}")
+          print(f"PYTHONHOME={sys.base_prefix}")
+          print(f"PYTHONPATH={sysconfig.get_paths()['purelib']}")
+          EOF
+      - name: clippy (pyo3)
+        run: cargo clippy --all-targets --features "$ALL_FEATURES" -- -D warnings
+      # I24_REQUIRE_NUMPY makes the NumPy tests fail, not skip, when NumPy is missing.
+      - name: test (pyo3)
+        env:
+          I24_REQUIRE_NUMPY: "1"
+        run: cargo test --features "$ALL_FEATURES"
 
   msrv:
     name: msrv (${{ matrix.target || 'host' }}, ${{ matrix.features || 'default' }})
