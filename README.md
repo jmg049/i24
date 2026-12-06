@@ -131,9 +131,25 @@ All integer types strive to behave similarly to Rust's built-in integer types, w
 
 ### Overflow Behavior
 
-- Arithmetic operations match the behavior of their closest standard Rust integer type
+- The operators never panic. `+`, `-`, `*`, `<<`, `>>` and unary `-` wrap at the 24-bit boundary in debug and release builds alike; shift counts are taken modulo 24
 - Bitwise operations are performed on the actual bit-width representation
-- Always use checked arithmetic operations when dealing with untrusted input
+- Use the `checked_*` methods when you need to detect overflow, for example on untrusted input
+
+### Division by Zero
+
+Unlike Rust's built-in integers, `/` and `%` on `I24` and `U24` do not panic when the divisor is zero. `x / 0` is `0` and `x % 0` is `x`, so `(x / y) * y + x % y == x` holds for every `y`. The assigning forms (`/=`, `%=`), `wrapping_div`, `wrapping_rem` and `saturating_div` follow the same rule. `I24::MIN / -1` wraps to `I24::MIN`.
+
+To detect a zero divisor, use `checked_div` or `checked_rem`, which return `None` for it:
+
+```rust
+use i24::i24;
+
+assert_eq!(i24!(7) / i24!(0), i24!(0));
+assert_eq!(i24!(7) % i24!(0), i24!(7));
+assert_eq!(i24!(7).checked_div(i24!(0)), None);
+```
+
+The Python bindings keep Python's rule: `/`, `//` and `%` raise `ZeroDivisionError`.
 
 ### Memory Safety
 
