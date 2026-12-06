@@ -35,6 +35,15 @@
 - The `I24` NumPy dtype (`V4`) is created when the Python module is imported, so a failure there
   is an import error. Rust code that uses the type without importing the module gets the same
   dtype, built through the NumPy C API.
+- New: `I24`/`U24::try_from_bits_slice` and `try_from_bits_slice_mut` view `u32` words as values
+  after checking every top byte in one vectorised pass, without copying.
+  `from_bits_slice_unchecked` is the `unsafe` form for data that is already checked, and
+  `as_bits_slice` views values as `u32` words. Both types implement `bytemuck::CheckedBitPattern`,
+  so `bytemuck::checked::try_cast_slice` also works.
+- The docs state the types' invariant: the top byte of each 4-byte value must be zero. Arrays this
+  crate creates always satisfy it; the `numpy::Element` docs and the crate docs show how to
+  validate an untrusted NumPy array once with `try_from_bits_slice` before reading it as
+  `I24`/`U24`.
 - Doc examples, the README and `examples/` use `?` and the `i24!`/`u24!` macros instead of
   `unwrap` and `expect`. Clippy denies `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!` and
   `unimplemented!` outside test code.
