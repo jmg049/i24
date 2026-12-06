@@ -35,6 +35,9 @@
 - The `I24` NumPy dtype (`V4`) is created when the Python module is imported, so a failure there
   is an import error. Rust code that uses the type without importing the module gets the same
   dtype, built through the NumPy C API.
+- `clamp` on `I24` and `U24`, inherent and through `Ord::clamp`, no longer panics when
+  `min > max`; the result is `self.max(min).min(max)`, which is `max`. std's `clamp` panics
+  there. `PartialOrd` and `Ord` are implemented by hand for this; the ordering is unchanged.
 - New: `I24`/`U24::try_from_bits_slice` and `try_from_bits_slice_mut` view `u32` words as values
   after checking every top byte in one vectorised pass, without copying.
   `from_bits_slice_unchecked` is the `unsafe` form for data that is already checked, and

@@ -25,7 +25,7 @@ use crate::{TryFromIntError, u24};
 
 #[allow(non_camel_case_types)]
 #[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 /// A 24-bit unsigned integer type.
 ///
 /// The `U24` type represents a 24-bit unsigned integer. It provides a memory-efficient
@@ -87,6 +87,27 @@ unsafe impl Zeroable for U24 where U24Repr: Zeroable {}
 
 // Safety: repr(transparent) and so if U24Repr is NoUninit so should U24 be
 unsafe impl NoUninit for U24 where U24Repr: NoUninit {}
+
+impl PartialOrd for U24 {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for U24 {
+    #[inline]
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+
+    /// Restricts the value to `min..=max`, as [`U24::clamp`] does: when `min > max` the result
+    /// is `max`, and there is no panic.
+    #[inline]
+    fn clamp(self, min: Self, max: Self) -> Self {
+        Self::clamp(self, min, max)
+    }
+}
 
 // SAFETY: `U24` has the size and alignment of `u32` and no padding, and a `u32` is a valid `U24`
 // exactly when its top byte is zero, which is what `is_valid_bit_pattern` checks.
@@ -630,20 +651,15 @@ impl U24 {
     /// Returns `max` if `self` is greater than `max`, and `min` if `self` is less than `min`.
     /// Otherwise, returns `self`.
     ///
-    /// # Panics
+    /// # `min` greater than `max`
     ///
-    /// Panics if `min > max`.
+    /// Unlike std's `clamp`, this does not panic when `min > max`. The result is
+    /// `self.max(min).min(max)`, which is `max` in that case. [`Ord::clamp`] on this type gives
+    /// the same result.
     #[inline]
     #[must_use]
     pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min <= max);
-        if self < min {
-            min
-        } else if self > max {
-            max
-        } else {
-            self
-        }
+        self.max(min).min(max)
     }
 
     /// Construct a U24 from `U24Bytes` in little-endian byte order.
@@ -2061,6 +2077,26 @@ pub mod python {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn clamp_with_min_above_max_is_defined() {
+        use super::U24;
+
+        let (lo, hi) = (U24::from_u8(2), U24::from_u8(9));
+        for (x, want) in [
+            (U24::MIN, lo),
+            (U24::from_u8(5), U24::from_u8(5)),
+            (U24::MAX, hi),
+        ] {
+            assert_eq!(x.clamp(lo, hi), want);
+            assert_eq!(Ord::clamp(x, lo, hi), want);
+        }
+        for x in [U24::MIN, U24::from_u8(5), U24::MAX] {
+            assert_eq!(x.clamp(hi, lo), lo);
+            assert_eq!(Ord::clamp(x, hi, lo), lo);
+        }
+        assert_eq!(U24::MIN.cmp(&U24::MAX), core::cmp::Ordering::Less);
+    }
 
     #[test]
     fn bits_slice_checked_view() {

@@ -26,7 +26,7 @@ use crate::{TryFromIntError, i24};
 
 #[allow(non_camel_case_types)]
 #[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 /// A signed 24-bit integer type.
 ///
 /// The `I24` type represents a 24-bit signed integer in two's complement format. It fills the gap between
@@ -123,6 +123,27 @@ unsafe impl Zeroable for I24 where I24Repr: Zeroable {}
 // Safety: repr(transparent) and so if I24Repr is NoUninit so should I24 be
 // Must be NoUninit due to the padding byte.
 unsafe impl NoUninit for I24 where I24Repr: NoUninit {}
+
+impl PartialOrd for I24 {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for I24 {
+    #[inline]
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+
+    /// Restricts the value to `min..=max`, as [`I24::clamp`] does: when `min > max` the result
+    /// is `max`, and there is no panic.
+    #[inline]
+    fn clamp(self, min: Self, max: Self) -> Self {
+        Self::clamp(self, min, max)
+    }
+}
 
 // SAFETY: `I24` has the size and alignment of `u32` and no padding, and a `u32` is a valid `I24`
 // exactly when its top byte is zero, which is what `is_valid_bit_pattern` checks.
@@ -700,9 +721,11 @@ impl I24 {
     /// Returns `max` if `self` is greater than `max`, and `min` if `self` is less than `min`.
     /// Otherwise, returns `self`.
     ///
-    /// # Panics
+    /// # `min` greater than `max`
     ///
-    /// Panics if `min > max`.
+    /// Unlike std's `clamp`, this does not panic when `min > max`. The result is
+    /// `self.max(min).min(max)`, which is `max` in that case. [`Ord::clamp`] on this type gives
+    /// the same result.
     ///
     /// # Examples
     ///
@@ -715,14 +738,7 @@ impl I24 {
     #[inline]
     #[must_use]
     pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min <= max);
-        if self < min {
-            min
-        } else if self > max {
-            max
-        } else {
-            self
-        }
+        self.max(min).min(max)
     }
 
     /// Computes the minimum of `self` and `other`.
@@ -2866,6 +2882,23 @@ mod i24_tests {
             bytemuck::checked::try_cast_slice::<u32, I24>(&raw[..1]).unwrap(),
             [i24!(1)]
         );
+    }
+
+    #[test]
+    fn test_clamp_with_min_above_max_is_defined() {
+        let (lo, hi) = (i24!(-2), i24!(1));
+        for (x, want) in [(i24!(-3), lo), (i24!(0), i24!(0)), (i24!(2), hi)] {
+            assert_eq!(x.clamp(lo, hi), want);
+            assert_eq!(Ord::clamp(x, lo, hi), want);
+        }
+        // `min > max`: the result is `self.max(min).min(max)`, which is `max`.
+        for x in [I24::MIN, i24!(-1), I24::ZERO, i24!(3), I24::MAX] {
+            assert_eq!(x.clamp(hi, lo), lo);
+            assert_eq!(Ord::clamp(x, hi, lo), lo);
+        }
+        assert_eq!(I24::MIN.cmp(&I24::MAX), core::cmp::Ordering::Less);
+        assert_eq!(Ord::max(i24!(1), i24!(-1)), i24!(1));
+        assert_eq!(Ord::min(i24!(1), i24!(-1)), i24!(-1));
     }
 
     #[test]
