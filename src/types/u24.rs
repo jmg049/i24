@@ -45,8 +45,19 @@ use crate::{TryFromIntError, u24};
 ///   MAX = 16_777_215 // 2^24 - 1
 /// ```
 ///
-/// Arithmetic operations are implemented to match Rust's standard integer behavior,
-/// including overflow and checked variants.
+/// ## Arithmetic
+///
+/// The operators never panic. `+`, `-`, `*`, `<<`, `>>` wrap around at the
+/// 24-bit boundary in debug and release builds alike, and shift counts are taken modulo 24. The
+/// `checked_*` and `saturating_*` methods give the other behaviours.
+///
+/// ## Division by zero
+///
+/// Unlike the built-in integers, `/` and `%` do not panic on a zero divisor: `x / 0` is `0` and
+/// `x % 0` is `x`, so `(x / y) * y + x % y == x` holds for every `y`. The
+/// assigning forms, `wrapping_div`, `wrapping_rem` and `saturating_div` follow the same rule.
+/// Use [`U24::checked_div`] and [`U24::checked_rem`] to detect a zero divisor; they return
+/// `None` for it. The Python `/`, `//` and `%` raise `ZeroDivisionError`, as Python's `int` does.
 ///
 /// ## Memory Layout and Safety
 ///
@@ -458,9 +469,10 @@ impl U24 {
 
     /// Wrapping (modular) division. Computes `self / rhs`, wrapping around at the boundary of the type.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `0` and does not panic, as for the `/` operator. Use
+    /// [`U24::checked_div`] to get `None` instead.
     #[inline]
     #[must_use]
     pub fn wrapping_div(self, rhs: Self) -> Self {
@@ -469,9 +481,10 @@ impl U24 {
 
     /// Wrapping (modular) remainder. Computes `self % rhs`, wrapping around at the boundary of the type.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `self` and does not panic, as for the `%` operator. Use
+    /// [`U24::checked_rem`] to get `None` instead.
     #[inline]
     #[must_use]
     pub fn wrapping_rem(self, rhs: Self) -> Self {
@@ -508,9 +521,10 @@ impl U24 {
 
     /// Saturating integer division. Computes `self / rhs`, saturating at the numeric bounds.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `0` and does not panic, as for the `/` operator. Use
+    /// [`U24::checked_div`] to get `None` instead.
     #[inline]
     #[must_use]
     pub fn saturating_div(self, rhs: Self) -> Self {
@@ -981,26 +995,35 @@ impl_U24_bin_op! {
     impl Div = DivAssign div_assign {
         /// Integer division, rounding down.
         ///
-        /// # Panics
+        /// # Division by zero
         ///
-        /// Panics if the divisor is zero. Use [`U24::checked_div`] to get `None` instead.
+        /// Dividing by zero does not panic: `x / 0` is `0`, and `x % 0` is `x`, so
+        /// `(x / y) * y + x % y == x` holds for every `y`. Use [`U24::checked_div`] to get
+        /// `None` for a zero divisor instead.
         fn div(self, other) {
-            let other_val = unsafe { U24::from_bits(other.to_bits()) };
-            let result = <U24>::to_u32(self).wrapping_div(<U24>::to_u32(other_val));
-            Self::wrapping_from_u32(result)
+            // `other` is `U24` or `&U24`; `Borrow` reads both.
+            let divisor = <U24>::to_u32(*core::borrow::Borrow::<U24>::borrow(&other));
+            if divisor == 0 {
+                return U24::ZERO;
+            }
+            Self::wrapping_from_u32(<U24>::to_u32(self).wrapping_div(divisor))
         }
     }
 
     impl Rem = RemAssign rem_assign {
         /// Remainder of integer division.
         ///
-        /// # Panics
+        /// # Division by zero
         ///
-        /// Panics if the divisor is zero. Use [`U24::checked_rem`] to get `None` instead.
+        /// The remainder by zero is the dividend: `x % 0` is `x`, matching `x / 0 == 0`. Use
+        /// [`U24::checked_rem`] to get `None` for a zero divisor instead.
         fn rem(self, other) {
-            let other_val = unsafe { U24::from_bits(other.to_bits()) };
-            let result = <U24>::to_u32(self).wrapping_rem(<U24>::to_u32(other_val));
-            Self::wrapping_from_u32(result)
+            // `other` is `U24` or `&U24`; `Borrow` reads both.
+            let divisor = <U24>::to_u32(*core::borrow::Borrow::<U24>::borrow(&other));
+            if divisor == 0 {
+                return self;
+            }
+            Self::wrapping_from_u32(<U24>::to_u32(self).wrapping_rem(divisor))
         }
     }
 
@@ -1950,6 +1973,35 @@ pub mod python {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    #[allow(
+        clippy::op_ref,
+        reason = "the by-reference operator impls are under test"
+    )]
+    fn division_by_zero_is_defined() {
+        use super::U24;
+
+        let zero = U24::MIN;
+        for x in [zero, U24::from_u8(1), U24::from_u8(200), U24::MAX] {
+            assert_eq!(x / zero, zero);
+            assert_eq!(x % zero, x);
+            assert_eq!(&x / &zero, zero);
+            assert_eq!(&x % zero, x);
+            let mut y = x;
+            y /= &zero;
+            assert_eq!(y, zero);
+            let mut y = x;
+            y %= zero;
+            assert_eq!(y, x);
+            assert_eq!((x / zero) * zero + x % zero, x);
+            assert_eq!(x.wrapping_div(zero), zero);
+            assert_eq!(x.wrapping_rem(zero), x);
+            assert_eq!(x.saturating_div(zero), zero);
+            assert_eq!(x.checked_div(zero), None);
+            assert_eq!(x.checked_rem(zero), None);
+        }
+    }
 
     #[test]
     fn parse_errors_have_the_std_kind() {

@@ -27,8 +27,11 @@
   `2..=36`; it panicked.
 - Parsing a `U24` above `U24::MAX` gives an error of kind `PosOverflow`, as `u32` does; it gave
   `InvalidDigit`.
-- `Div` and `Rem` on `I24` and `U24` document that a zero divisor panics and name
-  `checked_div` and `checked_rem`.
+- Behaviour change: `/` and `%` on `I24` and `U24` no longer panic on a zero divisor. `x / 0` is
+  `0` and `x % 0` is `x`, so `(x / y) * y + x % y == x` holds for every `y`. This covers the
+  by-reference and assigning forms and `wrapping_div`, `wrapping_rem` and `saturating_div`.
+  `checked_div` and `checked_rem` still return `None` for zero. The Python operators still raise
+  `ZeroDivisionError`.
 - The `I24` NumPy dtype (`V4`) is created when the Python module is imported, so a failure there
   is an import error. Rust code that uses the type without importing the module gets the same
   dtype, built through the NumPy C API.

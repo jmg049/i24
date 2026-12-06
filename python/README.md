@@ -162,7 +162,8 @@ Use checked arithmetic methods when you want to handle overflow explicitly witho
 
 ### Division by Zero
 
-Division operations raise `ZeroDivisionError`:
+Division operations raise `ZeroDivisionError`, as they do for `int`. This differs from the Rust
+operators, where `x / 0` is `0` and `x % 0` is `x`:
 
 ```python
 from i24 import I24

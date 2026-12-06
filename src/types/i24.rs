@@ -44,8 +44,19 @@ use crate::{TryFromIntError, i24};
 ///   MAX =  8_388_607   //  2^23 - 1
 /// ```
 ///
-/// Arithmetic operations are implemented to match Rust’s standard integer behavior,
-/// including overflow and checked variants.
+/// ## Arithmetic
+///
+/// The operators never panic. `+`, `-`, `*`, `<<`, `>>` and unary `-` wrap around at the
+/// 24-bit boundary in debug and release builds alike, and shift counts are taken modulo 24. The
+/// `checked_*` and `saturating_*` methods give the other behaviours.
+///
+/// ## Division by zero
+///
+/// Unlike the built-in integers, `/` and `%` do not panic on a zero divisor: `x / 0` is `0` and
+/// `x % 0` is `x`, so `(x / y) * y + x % y == x` holds for every `y`. `I24::MIN / -1` is `I24::MIN`. The
+/// assigning forms, `wrapping_div`, `wrapping_rem` and `saturating_div` follow the same rule.
+/// Use [`I24::checked_div`] and [`I24::checked_rem`] to detect a zero divisor; they return
+/// `None` for it. The Python `/`, `//` and `%` raise `ZeroDivisionError`, as Python's `int` does.
 ///
 /// ## Memory Layout and Safety
 ///
@@ -714,9 +725,10 @@ impl I24 {
     /// The only case where wrapping can occur is when dividing the minimum value by -1, which would
     /// overflow but instead wraps to the minimum value.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `0` and does not panic, as for the `/` operator. Use
+    /// [`I24::checked_div`] to get `None` instead.
     ///
     /// # Examples
     ///
@@ -736,9 +748,10 @@ impl I24 {
     /// The only case where wrapping can occur is when computing the remainder of the minimum value
     /// divided by -1, which would overflow but instead wraps to 0.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `self` and does not panic, as for the `%` operator. Use
+    /// [`I24::checked_rem`] to get `None` instead.
     ///
     /// # Examples
     ///
@@ -840,9 +853,10 @@ impl I24 {
     /// The only case where saturation can occur is when dividing the minimum value by -1,
     /// which would overflow but instead saturates to the maximum value.
     ///
-    /// # Panics
+    /// # Division by zero
     ///
-    /// This function will panic if `rhs` is 0.
+    /// A zero `rhs` gives `0` and does not panic, as for the `/` operator. Use
+    /// [`I24::checked_div`] to get `None` instead.
     ///
     /// # Examples
     ///
@@ -1145,29 +1159,38 @@ impl_bin_op! {
     impl Div = DivAssign div_assign {
         /// Integer division, rounding towards zero.
         ///
-        /// # Panics
+        /// # Division by zero
         ///
-        /// Panics if the divisor is zero. Use [`I24::checked_div`] to get `None` instead.
+        /// Dividing by zero does not panic: `x / 0` is `0`, and `x % 0` is `x`, so
+        /// `(x / y) * y + x % y == x` holds for every `y`. Use [`I24::checked_div`] to get
+        /// `None` for a zero divisor instead.
+        /// `I24::MIN / -1` wraps to `I24::MIN`, as `wrapping_div` does.
         fn div(self, other) {
-            let other_val = unsafe { I24::from_bits(other.to_bits()) };
-            let result = <I24>::to_i32(self).wrapping_div(<I24>::to_i32(other_val));
-            Self::wrapping_from_i32(result)
+            // `other` is `I24` or `&I24`; `Borrow` reads both.
+            let divisor = <I24>::to_i32(*core::borrow::Borrow::<I24>::borrow(&other));
+            if divisor == 0 {
+                return I24::ZERO;
+            }
+            Self::wrapping_from_i32(<I24>::to_i32(self).wrapping_div(divisor))
         }
     }
 
     impl Rem = RemAssign rem_assign {
         /// Remainder of integer division, with the sign of the dividend.
         ///
-        /// # Panics
+        /// # Division by zero
         ///
-        /// Panics if the divisor is zero. Use [`I24::checked_rem`] to get `None` instead.
+        /// The remainder by zero is the dividend: `x % 0` is `x`, matching `x / 0 == 0`. Use
+        /// [`I24::checked_rem`] to get `None` for a zero divisor instead.
         fn rem(self, other) {
-            let other_val = unsafe { I24::from_bits(other.to_bits()) };
-            let result = <I24>::to_i32(self).wrapping_rem(<I24>::to_i32(other_val));
-            Self::wrapping_from_i32(result)
+            // `other` is `I24` or `&I24`; `Borrow` reads both.
+            let divisor = <I24>::to_i32(*core::borrow::Borrow::<I24>::borrow(&other));
+            if divisor == 0 {
+                return self;
+            }
+            Self::wrapping_from_i32(<I24>::to_i32(self).wrapping_rem(divisor))
         }
     }
-
 
     impl BitAnd = BitAndAssign bitand_assign {
         fn bitand(self, rhs) {
@@ -2633,6 +2656,36 @@ mod i24_tests {
     }
 
     #[test]
+    #[allow(
+        clippy::op_ref,
+        reason = "the by-reference operator impls are under test"
+    )]
+    fn test_division_by_zero_is_defined() {
+        let zero = I24::ZERO;
+        for x in [I24::MIN, i24!(-1), zero, i24!(7), I24::MAX] {
+            assert_eq!(x / zero, zero);
+            assert_eq!(x % zero, x);
+            assert_eq!(&x / zero, zero);
+            assert_eq!(x / &zero, zero);
+            assert_eq!(&x % &zero, x);
+            let mut y = x;
+            y /= zero;
+            assert_eq!(y, zero);
+            let mut y = x;
+            y %= &zero;
+            assert_eq!(y, x);
+            assert_eq!((x / zero) * zero + x % zero, x);
+            assert_eq!(x.wrapping_div(zero), zero);
+            assert_eq!(x.wrapping_rem(zero), x);
+            assert_eq!(x.saturating_div(zero), zero);
+            assert_eq!(x.checked_div(zero), None);
+            assert_eq!(x.checked_rem(zero), None);
+        }
+        assert_eq!(I24::MIN / i24!(-1), I24::MIN);
+        assert_eq!(I24::MIN % i24!(-1), zero);
+    }
+
+    #[test]
     fn test_neg_zero_and_min() {
         assert_eq!(-I24::ZERO, I24::ZERO);
         assert_eq!(-I24::MIN, I24::MIN);
@@ -3455,6 +3508,11 @@ mod i24_tests {
                 prop_assert_eq!(a >= b, a_i32 >= b_i32);
                 prop_assert_eq!(a == b, a_i32 == b_i32);
                 prop_assert_eq!(a != b, a_i32 != b_i32);
+            }
+
+            #[test]
+            fn prop_div_rem_identity(a in valid_i24(), b in valid_i24()) {
+                prop_assert_eq!((a / b) * b + a % b, a);
             }
 
             #[test]
