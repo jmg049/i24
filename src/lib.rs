@@ -115,13 +115,42 @@
 //! - **u24**: [0, 16,777,215]  
 
 //! ### Overflow Behavior
-//! - Arithmetic operations match the behavior of their closest standard Rust integer type
+//! - The operators never panic. `+`, `-`, `*`, `<<`, `>>` and unary `-` wrap at the 24-bit
+//!   boundary; `/` and `%` by zero give `0` and the dividend. See the type docs.
 //! - Bitwise operations are performed on the actual bit-width representation
-//! - Always use checked arithmetic operations when dealing with untrusted input
+//! - Use the `checked_*` methods to detect overflow, for example on untrusted input
 //!
 //! ### Memory Safety
-//! All types align with `bytemuck` safety requirements (`NoUninit`, `Zeroable`, `AnyBitPattern`), ensuring safe byte-to-value conversions.
-//! The bulk I/O operations use `bytemuck::cast_slice` internally for efficient, safe conversions.
+//! `I24` and `U24` are 4 bytes, 4-byte aligned, and require the top byte to be zero: a value
+//! with any other top byte is undefined behaviour. Every value made through this crate's API
+//! satisfies this, and so does every slice or NumPy array this crate and its sibling crates
+//! create. `bytemuck` casts from the types to bytes or `u32` are safe (`NoUninit`); casts the
+//! other way go through `CheckedBitPattern`.
+//!
+//! Memory from elsewhere must be checked once before it is read as `I24` or `U24`. Use
+//! `I24::try_from_bits_slice` (or `U24::try_from_bits_slice`): one vectorised pass over the
+//! top bytes, no copy, and no cost on later element access. `from_bits_slice_unchecked` skips
+//! the check for data that is already known to be valid.
+//!
+//! With the `pyo3` feature, `I24` and `U24` implement `numpy::Element` (dtypes `V4` and
+//! `uint32`), so `PyArray<I24>` and `PyReadonlyArray<I24>` work. NumPy arrays can hold any
+//! bytes, so an array from an untrusted source (for example one a Python caller built) should
+//! be validated through its `u32` view before its elements are read as `I24`:
+//!
+//! ```no_run
+//! # #[cfg(feature = "pyo3")]
+//! # fn check(array: &pyo3::Bound<'_, pyo3::PyAny>) -> pyo3::PyResult<()> {
+//! # use numpy::{PyReadonlyArray1, PyArrayMethods};
+//! # use pyo3::prelude::*;
+//! # use i24::I24;
+//! let words: PyReadonlyArray1<'_, u32> = array.call_method1("view", ("uint32",))?.extract()?;
+//! let samples: &[I24] = I24::try_from_bits_slice(words.as_slice()?)
+//!     .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("I24 array has a non-zero top byte"))?;
+//! # let _ = samples;
+//! # Ok(()) }
+//! ```
+//!
+//! After that check the array can also be taken as `PyReadonlyArray1<I24>` as usual.
 //!
 //! ## Feature Flags
 //! - **pyo3**: Enables Python bindings for all integer types (i24, u24)
@@ -150,6 +179,24 @@ pub(crate) mod repr;
 #[doc(hidden)]
 pub mod __macros__ {
     pub use bytemuck::Zeroable;
+}
+
+/// The bits that must be zero in the 32-bit representation of `I24` and `U24`.
+pub(crate) const TOP_BYTE: u32 = 0xFF00_0000;
+
+/// Returns true when every value has a zero top byte. The OR-reduction has no early exit and
+/// keeps 16 independent lanes, so it compiles to one vectorised pass with several accumulators.
+#[inline]
+pub(crate) fn top_bytes_are_zero(bits: &[u32]) -> bool {
+    let chunks = bits.chunks_exact(16);
+    let tail = chunks.remainder().iter().fold(0, |acc, &word| acc | word);
+    let lanes = chunks.fold([0u32; 16], |mut acc, chunk| {
+        for (lane, &word) in acc.iter_mut().zip(chunk) {
+            *lane |= word;
+        }
+        acc
+    });
+    (lanes.iter().fold(tail, |acc, &lane| acc | lane) & TOP_BYTE) == 0
 }
 
 pub(crate) type TryFromIntError = <i8 as TryFrom<i64>>::Error;

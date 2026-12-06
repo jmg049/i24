@@ -68,7 +68,16 @@ use crate::{TryFromIntError, u24};
 ///
 /// - Contains **no uninitialized or padding bytes**
 /// - Is **safe to use** with [`bytemuck::NoUninit`](https://docs.rs/bytemuck/latest/bytemuck/trait.NoUninit.html)
-/// - Can be cast safely with [`bytemuck::cast_slice`] for use in FFI and low-level applications
+/// - Can be cast from `U24` to bytes or `u32` with [`bytemuck::cast_slice`] for use in FFI and
+///   low-level applications
+///
+/// The top byte must be zero: a `U24` with any other top byte is undefined behaviour, and the
+/// compiler uses that byte as a niche (`Option<U24>` is 4 bytes). Memory from elsewhere (a NumPy
+/// array, a C buffer) therefore goes through a check before it is read as `U24`:
+/// [`U24::try_from_bits_slice`] (one vectorised pass, no copy), or bytemuck's
+/// `checked::try_cast_slice`, which uses the same rule through `CheckedBitPattern`.
+/// [`U24::from_bits_slice_unchecked`] skips the check for data the caller has already checked
+/// or built. [`U24::as_bits_slice`] goes the other way, from `U24` to `u32` words.
 ///
 /// The layout is verified via compile-time assertions to ensure portability and correctness.
 pub struct U24(U24Repr);
@@ -78,6 +87,17 @@ unsafe impl Zeroable for U24 where U24Repr: Zeroable {}
 
 // Safety: repr(transparent) and so if U24Repr is NoUninit so should U24 be
 unsafe impl NoUninit for U24 where U24Repr: NoUninit {}
+
+// SAFETY: `U24` has the size and alignment of `u32` and no padding, and a `u32` is a valid `U24`
+// exactly when its top byte is zero, which is what `is_valid_bit_pattern` checks.
+unsafe impl bytemuck::CheckedBitPattern for U24 {
+    type Bits = u32;
+
+    #[inline]
+    fn is_valid_bit_pattern(bits: &u32) -> bool {
+        bits & crate::TOP_BYTE == 0
+    }
+}
 
 impl FromPrimitive for U24
 where
@@ -149,6 +169,66 @@ impl U24 {
     #[inline]
     const fn to_bits(self) -> u32 {
         self.0.to_bits()
+    }
+
+    /// Views a slice of `U24` as the 32-bit representation of each value. Every top byte is
+    /// zero. No data is copied.
+    ///
+    /// This is the form to hand to code that takes `u32` words, such as a NumPy `uint32` array.
+    #[inline]
+    #[must_use]
+    pub const fn as_bits_slice(values: &[Self]) -> &[u32] {
+        // SAFETY: `U24` is `repr(transparent)` over `U24Repr`, which has the size and alignment
+        // of `u32`, and every bit pattern is a valid `u32`.
+        unsafe { core::slice::from_raw_parts(values.as_ptr().cast::<u32>(), values.len()) }
+    }
+
+    /// Views 32-bit words as `U24` values if every word has a zero top byte, or returns `None`.
+    ///
+    /// This is the checked way to read foreign memory, such as a NumPy array or a buffer from
+    /// another library, as `U24`. The check is one pass over the slice; no data is copied.
+    #[inline]
+    #[must_use]
+    pub fn try_from_bits_slice(bits: &[u32]) -> Option<&[Self]> {
+        if crate::top_bytes_are_zero(bits) {
+            // SAFETY: every top byte was checked to be zero.
+            Some(unsafe { Self::from_bits_slice_unchecked(bits) })
+        } else {
+            None
+        }
+    }
+
+    /// Mutable form of [`U24::try_from_bits_slice`]. Writing `U24` values through the view keeps
+    /// every top byte zero.
+    #[inline]
+    #[must_use]
+    pub fn try_from_bits_slice_mut(bits: &mut [u32]) -> Option<&mut [Self]> {
+        if crate::top_bytes_are_zero(bits) {
+            // SAFETY: every top byte was checked to be zero; the view borrows `bits` exclusively,
+            // and every `U24` written through it has a zero top byte.
+            Some(unsafe {
+                core::slice::from_raw_parts_mut(bits.as_mut_ptr().cast::<Self>(), bits.len())
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Views 32-bit words as `U24` values without checking them.
+    ///
+    /// For words this crate produced (for example through [`U24::as_bits_slice`]) or that the
+    /// caller has already checked. Use [`U24::try_from_bits_slice`] for anything else.
+    ///
+    /// # Safety
+    ///
+    /// The top byte of every word (`word & 0xFF00_0000`) must be zero. A `U24` with any other
+    /// top byte is undefined behaviour.
+    #[inline]
+    #[must_use]
+    pub const unsafe fn from_bits_slice_unchecked(bits: &[u32]) -> &[Self] {
+        // SAFETY: `U24` is `repr(transparent)` over `U24Repr`, which has the size and alignment of
+        // `u32`; the caller guarantees each word has the zero top byte the type requires.
+        unsafe { core::slice::from_raw_parts(bits.as_ptr().cast::<Self>(), bits.len()) }
     }
 
     /// Safety: see `U24Repr::from_bits`
@@ -1913,6 +1993,14 @@ pub mod python {
         }
     }
 
+    /// NumPy element type for `U24`, with dtype `uint32`, so `PyArray<U24>` and
+    /// `PyReadonlyArray<U24>` work.
+    ///
+    /// `U24` requires the top byte of each 4-byte value to be zero. Arrays created from `U24`
+    /// values (by this crate, its siblings, or `PyArray::from_slice`) always satisfy this. NumPy
+    /// arrays can hold any bytes, though, so validate an array from an untrusted source once,
+    /// through its `u32` view, with [`U24::try_from_bits_slice`] before reading its elements as
+    /// `U24`. The crate docs show the pattern. Element access itself has no extra cost.
     unsafe impl Element for U24 {
         const IS_COPY: bool = true;
 
@@ -1973,6 +2061,31 @@ pub mod python {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn bits_slice_checked_view() {
+        extern crate std;
+        use super::U24;
+
+        let values = [U24::MIN, U24::from_u8(1), U24::MAX];
+        let bits = U24::as_bits_slice(&values);
+        assert_eq!(bits, [0, 1, 0xFF_FFFF]);
+        assert_eq!(U24::try_from_bits_slice(bits), Some(&values[..]));
+        for bad in [0x0100_0000u32, 0xFF00_0000] {
+            for at in 0..bits.len() {
+                let mut foreign = std::vec::Vec::from(bits);
+                foreign[at] |= bad;
+                assert_eq!(U24::try_from_bits_slice(&foreign), None);
+                assert!(U24::try_from_bits_slice_mut(&mut foreign).is_none());
+            }
+        }
+        // SAFETY: every element came from `as_bits_slice`, so every top byte is zero.
+        let unchecked = unsafe { U24::from_bits_slice_unchecked(bits) };
+        assert_eq!(unchecked, values);
+        let raw: [u32; 2] = [7, 0x8000_0000];
+        assert!(bytemuck::checked::try_cast_slice::<u32, U24>(&raw).is_err());
+        assert!(bytemuck::checked::try_cast_slice::<u32, U24>(&raw[..1]).is_ok());
+    }
 
     #[test]
     #[allow(
