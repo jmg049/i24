@@ -1,0 +1,293 @@
+# Builds wheels and the sdist of the Python package i24-type, tests them, and uploads
+# them to PyPI on a v* tag.
+#
+# Wheels: Linux (manylinux 2_28 and musllinux 1_2, x86_64 and aarch64, each on a
+# runner of its own architecture), macOS (x86_64 and arm64) and Windows (x64), for
+# each Python version in the `config` job. maturin builds them; `uv publish` uploads
+# them with PyPI trusted publishing, so no token is stored. Each wheel is installed
+# in a clean environment and imported before anything is uploaded.
+#
+# Run it without uploading: Actions > Wheels > Run workflow, or push a branch named
+# wheels-test (a manual run needs this file on the default branch; a push does
+# not). Neither reaches the upload job.
+#
+# PyPI trusted publisher (project settings > Publishing): owner jmg049, repository
+# i24, workflow wheels.yml, environment pypi. A package that does not exist
+# on PyPI yet is added as a pending publisher under the account's Publishing page.
+#
+# The Python versions are those of requires-python (>=3.10) up to the newest PyO3 supports.
+# Wheels are built per Python version; the extension is not abi3.
+name: Wheels
+
+on:
+  push:
+    branches:
+      - wheels-test
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wheels-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+  MATURIN_VERSION: "v1.16.0"
+
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    outputs:
+      pythons: ${{ steps.pythons.outputs.pythons }}
+    steps:
+      - id: pythons
+        run: echo 'pythons=["3.10", "3.11", "3.12", "3.13", "3.14"]' >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: ${{ matrix.platform.tag }} ${{ matrix.platform.target }} py${{ matrix.python }}
+    needs: config
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.config.outputs.pythons) }}
+        platform:
+          - runner: ubuntu-24.04
+            target: x86_64
+            tag: "2_28"
+          - runner: ubuntu-24.04-arm
+            target: aarch64
+            tag: "2_28"
+          - runner: ubuntu-24.04
+            target: x86_64
+            tag: musllinux_1_2
+          - runner: ubuntu-24.04-arm
+            target: aarch64
+            tag: musllinux_1_2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.platform.target }}
+          manylinux: ${{ matrix.platform.tag }}
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+          args: --release --out dist -i python${{ matrix.python }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.platform.tag }}-${{ matrix.platform.target }}-py${{ matrix.python }}
+          path: dist
+          if-no-files-found: error
+
+  test-manylinux:
+    name: test manylinux ${{ matrix.platform.target }} py${{ matrix.python }}
+    needs: [config, linux]
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.config.outputs.pythons) }}
+        platform:
+          - target: x86_64
+            runner: ubuntu-24.04
+          - target: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-2_28-${{ matrix.platform.target }}-py${{ matrix.python }}
+          path: dist
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Smoke test
+        run: |
+          python -m venv venv
+          venv/bin/python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/venv/bin/python" -c "import i24; print(i24.__file__)"
+      - name: Test suite
+        if: matrix.python == '3.13' && matrix.platform.target == 'x86_64'
+        run: |
+          venv/bin/python -m pip install pytest typing-extensions mypy numpy
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/venv/bin/python" -m pytest "$GITHUB_WORKSPACE/python/tests" \
+            -q --rootdir="$GITHUB_WORKSPACE" -p no:cacheprovider
+
+  test-musllinux:
+    name: test musllinux ${{ matrix.platform.target }} py${{ matrix.python }}
+    needs: linux
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The images carry their own Python; only versions with a NumPy musllinux wheel are listed.
+        python: ["3.12", "3.13", "3.14"]
+        platform:
+          - target: x86_64
+            runner: ubuntu-24.04
+          - target: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-musllinux_1_2-${{ matrix.platform.target }}-py${{ matrix.python }}
+          path: dist
+      - name: Smoke test in Alpine
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/io" -w /tmp "python:${{ matrix.python }}-alpine" sh -ec '
+            python -m venv /venv
+            /venv/bin/python -m pip install --only-binary=:all: /io/dist/*.whl
+            /venv/bin/python -c "import i24; print(i24.__file__)"
+          '
+
+  macos-windows:
+    name: ${{ matrix.platform.runner }} ${{ matrix.platform.target }} py${{ matrix.python }}
+    needs: config
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.config.outputs.pythons) }}
+        platform:
+          - runner: macos-15-intel
+            target: x86_64
+          - runner: macos-15
+            target: aarch64
+          - runner: windows-2025
+            target: x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.platform.target }}
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+          args: --release --out dist -i "${{ steps.python.outputs.python-path }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.platform.runner }}-${{ matrix.platform.target }}-py${{ matrix.python }}
+          path: dist
+          if-no-files-found: error
+      - name: Smoke test
+        shell: bash
+        run: |
+          python -m venv venv
+          if [ -d venv/Scripts ]; then bin=venv/Scripts; else bin=venv/bin; fi
+          "$bin/python" -m pip install dist/*.whl
+          py="$GITHUB_WORKSPACE/$bin/python"
+          cd "$RUNNER_TEMP"
+          "$py" -c "import i24; print(i24.__file__)"
+
+  sdist:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build sdist
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: sdist
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          args: --out dist
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # The sdist has to carry everything it needs.
+      - name: Build a wheel from the sdist alone
+        run: |
+          mkdir "$RUNNER_TEMP/alone"
+          cp dist/*.tar.gz "$RUNNER_TEMP/alone/"
+          python -m venv venv
+          venv/bin/python -m pip install "$RUNNER_TEMP"/alone/*.tar.gz
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/venv/bin/python" -c "import i24; print(i24.__file__)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist
+          if-no-files-found: error
+
+  # Publishing waits here until CI has passed on the tagged commit.
+  ci:
+    name: CI is green
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for _ in $(seq 120); do
+            state="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else .status end')"
+            echo "CI on $GITHUB_SHA: $state"
+            case "$state" in
+              success) exit 0 ;;
+              failure | cancelled | timed_out | action_required | startup_failure | stale | skipped | neutral)
+                echo "::error::CI is not green on this commit, so nothing is published"
+                exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run on this commit after an hour; push it to main, then re-run this job"
+          exit 1
+
+  # Only a pushed v* tag uploads. A workflow_dispatch run or a push to
+  # wheels-test stops before this job. PyPI trusted publisher: owner jmg049,
+  # repository i24, workflow wheels.yml, environment pypi.
+  publish:
+    name: Upload to PyPI
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [ci, linux, test-manylinux, test-musllinux, macos-windows, sdist]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/i24-type/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: "*"
+          merge-multiple: true
+      # Every file carries the version of the tag, so a tag that does not match
+      # Cargo.toml uploads nothing.
+      - name: Check the files against the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ls dist
+          test -n "$(ls dist)"
+          for file in dist/*; do
+            case "$(basename "$file")" in
+              *-"$version"-* | *-"$version".tar.gz) ;;
+              *) echo "::error::$file does not carry version $version"; exit 1 ;;
+            esac
+          done
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Files already on PyPI are skipped, so a re-run after a partial upload finishes it.
+      - name: Upload
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/i24-type/ dist/*
