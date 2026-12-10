@@ -1,0 +1,202 @@
+# Runs on a v* tag: checks the tag against Cargo.toml and CHANGELOG.md, runs the
+# tests, publishes to crates.io with trusted publishing and creates a GitHub
+# Release whose body is the version's changelog section.
+#
+# Actions > Release > Run workflow with dry_run set runs the same checks and
+# `cargo publish --dry-run` from any branch. It publishes nothing and creates no
+# release, and a missing changelog section is only a warning.
+#
+# crates.io accepts trusted publishing only for a crate that already exists, so
+# a crate's first version has to be published once with an API token. Push the
+# tag after that first upload and this workflow finds the version on crates.io,
+# skips the upload and creates the GitHub Release.
+#
+# Trusted publisher on crates.io: owner jmg049, repository i24,
+# workflow release.yml, environment release.
+#
+# The Python package i24_type is built and uploaded to PyPI by wheels.yml on the same tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run the publish dry run; publish nothing and create no release"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.99.1"
+  RELEASE_META: .github/release/release_meta.py
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the release script
+        run: python3 -m unittest discover -s .github/release
+      - name: Check the tag, manifest and changelog
+        id: meta
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          version="$(python3 "$RELEASE_META" version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 "$RELEASE_META" check-manifest
+          if [ "$DRY_RUN" = true ]; then
+            python3 "$RELEASE_META" notes "$version" > /dev/null \
+              || echo "::warning file=CHANGELOG.md::a release of $version needs a section for it"
+          else
+            python3 "$RELEASE_META" check-tag "$GITHUB_REF_NAME"
+            python3 "$RELEASE_META" notes "$version" > /dev/null
+          fi
+
+  test:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - run: cargo test --features std,alloc,serde,zerocopy,ndarray,num-cast
+      - run: cargo test --no-default-features --features alloc
+
+  dry-run:
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Check the package size
+        run: |
+          cargo package --no-verify
+          python3 "$RELEASE_META" check-size target/package/*.crate
+      - run: cargo publish --dry-run --features std,alloc,serde,zerocopy,ndarray,num-cast
+
+  # Publishing waits here until CI has passed on the tagged commit.
+  ci:
+    name: CI is green
+    if: github.event_name == 'push' || !inputs.dry_run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for _ in $(seq 120); do
+            state="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else .status end')"
+            echo "CI on $GITHUB_SHA: $state"
+            case "$state" in
+              success) exit 0 ;;
+              failure | cancelled | timed_out | action_required | startup_failure | stale | skipped | neutral)
+                echo "::error::CI is not green on this commit, so nothing is published"
+                exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::no finished CI run on this commit after an hour; push it to main, then re-run this job"
+          exit 1
+
+  publish:
+    if: github.event_name == 'push' || !inputs.dry_run
+    needs: [verify, test, ci]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Check the package size
+        run: |
+          cargo package --no-verify
+          python3 "$RELEASE_META" check-size target/package/*.crate
+      # A version that is already there means an earlier run published it and
+      # failed later, so a re-run goes on to the GitHub Release.
+      - name: Check crates.io for this version
+        id: state
+        run: |
+          code=0
+          python3 "$RELEASE_META" published || code=$?
+          case "$code" in
+            0) echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "::error::publish the first version with an API token, then add the trusted publisher"; exit 1 ;;
+            *) exit "$code" ;;
+          esac
+      - name: Get a crates.io token
+        if: steps.state.outputs.publish == 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        if: steps.state.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --features std,alloc,serde,zerocopy,ndarray,num-cast
+
+  github-release:
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          python3 "$RELEASE_META" notes "$VERSION" > "$notes"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes"
+          else
+            prerelease=()
+            case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes-file "$notes" "${prerelease[@]}"
+          fi
