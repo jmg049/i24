@@ -60,7 +60,8 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.features }}
+          # Cache keys cannot contain commas, which the feature lists do.
+          key: features-${{ strategy.job-index }}
       - name: clippy
         env:
           FEATURES: ${{ matrix.features }}
@@ -95,7 +96,8 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.features }}
+          # Cache keys cannot contain commas, which the feature lists do.
+          key: features-${{ strategy.job-index }}
       - name: test
         env:
           FEATURES: ${{ matrix.features }}
@@ -120,7 +122,8 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.features }}
+          # Cache keys cannot contain commas, which the feature lists do.
+          key: features-${{ strategy.job-index }}
       - name: check
         env:
           FEATURES: ${{ matrix.features }}
@@ -204,7 +207,7 @@ jobs:
           rustup default "$msrv"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: msrv-${{ matrix.target }}-${{ matrix.features }}
+          key: msrv-${{ strategy.job-index }}
       - name: check
         env:
           FEATURES: ${{ matrix.features }}
