@@ -26,6 +26,7 @@
 #![warn(clippy::missing_panics_doc)] // Docs for functions that might panic
 #![warn(clippy::missing_safety_doc)] // Docs for `unsafe` functions
 #![warn(clippy::missing_const_for_fn)] // Suggests making eligible functions `const`
+#![cfg_attr(feature = "zerocopy", allow(clippy::empty_enums))] // Reported on code the zerocopy derives generate
 
 //! # i24: Integer Types for Rust (i24, u24)
 //!
