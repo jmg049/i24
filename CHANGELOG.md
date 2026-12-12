@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.5.0] - 2026-12-12
 
 - Python: `I24` and `U24` work with plain `int`. Comparisons, `+ - * / // % & | ^` and their
   reflected forms accept an `int` on either side; results outside the range raise `OverflowError`,

@@ -36,7 +36,7 @@ All integer types have Python bindings available via the ``pyo3`` feature.
 
 ```toml
  [dependencies]
- i24 = "2.4.0"
+ i24 = "2.5.0"
 ```
 
 or just run
